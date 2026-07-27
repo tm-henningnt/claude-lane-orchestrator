@@ -60,6 +60,7 @@ together is what prose forgets.
    the best case, so prefer it always.
 2. The Route has no Wide Alias, reports more than 200,000 tokens, and the
    Role is a Single-Pass Role. Dispatch to the plain Alias. Set the pair.
+   This works for a proxied non-Claude Alias only. See the amendment.
 3. Anything else. Dispatch to the plain Alias at 200,000 tokens.
 
 Rule 2 needs the Role to be single-pass because the pair removes
@@ -78,14 +79,64 @@ A Route can also report more than the provider honours. Then the refusal
 arrives at the stated number instead of the claimed one. It still names
 the window, so it still diagnoses itself.
 
-## What stays unmeasured
+## Amendment, measured 2026-07-27 with real oversized input
 
-Whether the pair works for a Claude-native model. Every measurement here
-used a proxied non-Claude Alias.
+The measurements above used a ten-token prompt. They proved which budget
+the harness applied. They did not prove a Lane holds a large input. Three
+runs closed that, and one of them changed a rule.
+
+The input was a 1,195,364-byte file, about 299,000 tokens. Each run asked
+the Lane to read the whole file with the Read tool and report its final
+line.
+
+| Run | Alias | Environment | contextWindow | Outcome |
+| --- | --- | --- | --- | --- |
+| A | mid-band, no Wide Alias | the pair, at 500,000 | 500,000 | correct answer, 3 turns, no thrashing |
+| B | the same Alias | none | 200,000 | correct answer, 3 turns, no thrashing |
+| C | a Claude-native model | the pair, at 900,000 | 200,000 | the pair did nothing |
+
+### The pair holds a large input
+
+Run A confirms rule 2. A Lane with compaction disabled budgeted 500,000
+tokens and held a 299,000-token read. It did not thrash. So the middle band
+is genuinely reachable.
+
+### The pair does not widen a Claude-native model
+
+Run C answers the open question, and the answer is no. The window stayed at
+200,000 with the pair set to 900,000.
+
+The likely cause is that the harness knows a Claude model's real window and
+clamps the override to it. It cannot know a proxied Alias, so there the
+override applies.
+
+So rule 2 is for a proxied non-Claude Alias. A Claude model needs the Wide
+Alias.
+
+### Warning: run B did not need the width, and neither do many reads
+
+Run B completed the same task inside 200,000 tokens. That is not a
+contradiction. Reading a file to report its last line is chunkable: the
+Lane reads in pieces, compaction discards the early pieces, and only the
+last piece matters.
+
+So this pair of runs proves the lever changes the budget. It does not prove
+the wider budget was needed. A width requirement is only real when the work
+needs the whole input at one time, such as a comparison across a large diff
+or a count over a whole repository.
+
+Read `needs_width` as "this work needs the input present at once", not as
+"this work reads a lot". A chunkable read is narrow work.
+
+## What stays unmeasured
 
 Whether a provider honours a `context_tokens` above 200,000 on a Route
 with no Wide Alias. The refusal is loud, so this is safe to discover in
 use.
+
+How much a genuinely simultaneous task gains from the wider budget. Run B
+shows the common read is chunkable, so a task that truly needs simultaneous
+context has not been measured here.
 
 ## Consequences
 

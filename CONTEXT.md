@@ -132,6 +132,9 @@ _Avoid_: snapshot, checkpoint, stash
 A Role that reads a large input once and answers once, such as planner or
 reviewer. Compaction cannot help such a Role, so a Single-Pass Role may
 run with compaction disabled and reach a window above 200,000 without a
-Wide Alias. An iterative Role must keep compaction, because it needs many
-turns.
+Wide Alias. That works for a proxied non-Claude Alias only. An iterative
+Role must keep compaction, because it needs many turns.
+
+Width is about work that needs the whole input at one time. A read that
+splits into pieces is narrow work, whatever its size.
 _Avoid_: one-shot, read-only, stateless

@@ -218,3 +218,36 @@ def test_counts_are_exact_for_lines_that_look_like_diff_headers(
 
     assert summary.paths == ("notes.md",)
     assert (summary.insertions, summary.deletions) == (0, 4)
+
+
+def test_ignored_files_stay_out_of_the_artifact(repo: Path, tmp_path: Path) -> None:
+    """Build output must not reach the Artifact the orchestrator judges.
+
+    A Lane runs the acceptance command, which writes caches. Measured
+    2026-07-27: a real Dispatch reported three changed files, two of them
+    `__pycache__` entries, because the test repository had no `.gitignore`.
+    Git already excludes ignored paths, so this test holds that line against
+    a future change to the status flags.
+    """
+    real = RealHost()
+    (repo / ".gitignore").write_text("__pycache__/\n*.log\n", encoding="utf-8")
+    real.capture(["git", "add", "-A"], cwd=repo)
+    real.capture(["git", "commit", "-qm", "add gitignore"], cwd=repo)
+    head = real.capture(["git", "rev-parse", "HEAD"], cwd=repo).stdout.strip()
+
+    (repo / "tracked.txt").write_text("real work\n", encoding="utf-8")
+    cache = repo / "__pycache__"
+    cache.mkdir()
+    (cache / "calc.pyc").write_bytes(b"\x00binary junk")
+    (repo / "run.log").write_text("noise\n", encoding="utf-8")
+
+    run = _make_run(tmp_path / "run", repo)
+    summary = artifact.capture_artifact(
+        real, run, Baseline(is_repo=True, head=head, dirty=())
+    )
+
+    assert summary.paths == ("tracked.txt",)
+    assert summary.files_changed == 1
+    body = run.artifact_path.read_text(encoding="utf-8")
+    assert "__pycache__" not in body
+    assert "run.log" not in body
