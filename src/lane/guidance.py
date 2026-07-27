@@ -153,9 +153,13 @@ def parse_guidance(document: dict[str, Any]) -> GuidanceAnswer:
         )
 
     routes: list[Route] = []
-    for row in document["rows"]:
+    stated = 0
+    dropped = 0
+    for row in _field(document, "rows", "document"):
         for route in _row_routes(row):
+            stated += 1
             if not route.callable_now or not route.available:
+                dropped += 1
                 continue
             routes.append(route)
 
@@ -169,6 +173,8 @@ def parse_guidance(document: dict[str, Any]) -> GuidanceAnswer:
         warnings=tuple(document.get("warnings") or []),
         removed_last_run=tuple(removed_last_run),
         routes=tuple(routes),
+        routes_stated=stated,
+        dropped_not_callable=dropped,
     )
 
 

@@ -7,8 +7,8 @@ entries.
 This module creates that directory, records the Baseline with read-only git
 commands, and guards against a second concurrent Run in one working
 directory. It never runs a git command that writes: no add, no commit, no
-stash, no checkout, no branch, no worktree. Computing the Artifact diff is
-ticket 08's work, not this module's.
+stash, no checkout, no branch, no worktree. This module does not compute the Artifact
+diff. Ticket 08 does that.
 """
 
 from __future__ import annotations

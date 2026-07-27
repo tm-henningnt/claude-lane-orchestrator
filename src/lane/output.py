@@ -52,14 +52,23 @@ class AttemptRecord:
     compaction: str
     outcome: Outcome
     artifact_empty: bool
+    # What the walk actually decided. Never infer this from the class: a
+    # denied permission, a reached cap and a non-empty Artifact all stop the
+    # walk whatever the class says.
+    advanced: bool = False
+    stopped_because: str = ""
 
 
 def attempt_advanced(klass: str) -> bool:
-    """Whether an Attempt of this class advances the failover order.
+    """Whether an Attempt of this class could advance the failover order.
 
-    A Cold Result and a plain success both stay where they are: a Cold
-    Result is not a fault of the Route, and a success needs no further
-    Route. Every other class counts as a Route fault and advances.
+    Warning: this reads the class alone, so it is a guess. Report
+    `AttemptRecord.advanced` instead, which holds what the walk decided. A
+    denied permission, a reached Attempt cap and a non-empty Artifact all
+    stop the walk whatever the class says.
+
+    Kept for the case where no Decision was recorded, such as a Run read
+    back from an older directory.
     """
     return klass not in _NON_ADVANCING_CLASSES
 
@@ -101,7 +110,8 @@ def attempt_to_dict(attempt: AttemptRecord) -> dict[str, Any]:
         "class": outcome.klass,
         "detail": outcome.detail,
         "artifact_empty": attempt.artifact_empty,
-        "advanced": attempt_advanced(outcome.klass),
+        "advanced": attempt.advanced,
+        "stopped_because": attempt.stopped_because,
         "cost_usd": outcome.cost_usd,
         "num_turns": outcome.num_turns,
     }

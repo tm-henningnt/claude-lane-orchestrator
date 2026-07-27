@@ -164,3 +164,25 @@ def test_a_working_lane_with_many_turns_is_not_cold() -> None:
     assert outcome.klass == "ok"
     assert outcome.num_turns is not None
     assert outcome.num_turns > COLD_RESULT_MAX_TURNS
+
+
+def test_an_unnamed_error_is_never_read_as_success() -> None:
+    """Regression. `is_error` true with prose no rule matches read as `ok`.
+
+    A failed Lane that reported green would have been judged as done. The
+    fall-through now treats an unnamed error as a fault of the Route.
+    """
+    document = {
+        "is_error": True,
+        "subtype": "error_during_execution",
+        "num_turns": 7,
+        "stop_reason": "error",
+        "result": "Something went sideways in a way nobody anticipated.",
+        "total_cost_usd": 0.2,
+        "usage": {"input_tokens": 10, "output_tokens": 20},
+        "modelUsage": {"claude-provider-a-model-1m-1[1m]": {"contextWindow": 1000000}},
+    }
+    outcome = classify(json.dumps(document))
+    assert outcome.klass != "ok"
+    assert outcome.klass == "provider_refusal"
+    assert outcome.is_error is True

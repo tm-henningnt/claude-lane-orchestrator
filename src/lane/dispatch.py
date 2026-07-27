@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import shlex
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,6 +31,9 @@ from lane.launch import launch_and_wait
 EXIT_OK = 0
 EXIT_CONFIG = 3
 
+# `RealHost.capture` reports this when a command exceeded its timeout.
+TIMEOUT_EXIT = 124
+
 # The subcommand a detached Dispatch runs in its own process.
 SUPERVISE_COMMAND = "supervise"
 
@@ -41,6 +46,7 @@ class DispatchOptions:
     permission_mode: str
     max_attempts: int
     accept_timeout: float
+    lane_timeout: float | None
     axis: str | None
     needs_width: bool | None
     min_context: int | None
@@ -52,6 +58,7 @@ class DispatchOptions:
             "permission_mode": self.permission_mode,
             "max_attempts": self.max_attempts,
             "accept_timeout": self.accept_timeout,
+            "lane_timeout": self.lane_timeout,
             "axis": self.axis,
             "needs_width": self.needs_width,
             "min_context": self.min_context,
@@ -65,11 +72,21 @@ class DispatchOptions:
             permission_mode=str(body.get("permission_mode", "bypassPermissions")),
             max_attempts=int(body.get("max_attempts", 3)),
             accept_timeout=float(body.get("accept_timeout", 900.0)),
+            lane_timeout=(
+                float(body["lane_timeout"])
+                if body.get("lane_timeout") is not None
+                else None
+            ),
             axis=body.get("axis"),
             needs_width=body.get("needs_width"),
             min_context=body.get("min_context"),
             prefer=body.get("prefer"),
         )
+
+
+def _compaction_of(candidate: selection.Candidate) -> str:
+    """Whether this Candidate runs with compaction. One reader, one answer."""
+    return "off" if candidate.env else "on"
 
 
 def read_briefing(source: str) -> str:
@@ -101,7 +118,7 @@ def _write_attempt_record(
         "n": number,
         "alias": candidate.alias,
         "context_tokens": candidate.route.context_tokens,
-        "compaction": "off" if candidate.env else "on",
+        "compaction": _compaction_of(candidate),
         "artifact_empty": artifact_empty,
         "outcome": {
             "klass": outcome.klass,
@@ -155,6 +172,7 @@ def execute_walk(
             permission_mode=options.permission_mode,
             briefing=briefing,
             accept_cmd=options.accept,
+            timeout=options.lane_timeout,
         )
         if launch.dropped_lone_override:
             advice_extra.append(
@@ -163,10 +181,22 @@ def execute_walk(
             )
 
         claimed = candidate.window or 0
-        outcome = classify.classify(captured.stdout, claimed_context_window=claimed)
+        outcome = classify.classify(
+            captured.stdout,
+            claimed_context_window=claimed,
+            timed_out=captured.exit_code == TIMEOUT_EXIT,
+        )
         summary = artifact.capture_artifact(host, run, baseline)
         _write_attempt_record(run, number, candidate, outcome, summary.empty)
         ledger.record_attempt_cost(run.run_id, outcome.cost_usd or 0.0)
+
+        if artifact.cold_result_warning(
+            summary, lane_reported_success=outcome.klass == "ok"
+        ):
+            advice_extra.append(
+                f"attempt {number} reported success and changed nothing;"
+                " read that as a Cold Result"
+            )
 
         if outcome.width_shortfall:
             advice_extra.append(
@@ -187,9 +217,11 @@ def execute_walk(
                 n=number,
                 alias=candidate.alias,
                 context_tokens=candidate.route.context_tokens,
-                compaction="off" if candidate.env else "on",
+                compaction=_compaction_of(candidate),
                 outcome=outcome,
                 artifact_empty=summary.empty,
+                advanced=decision.advance,
+                stopped_because="" if decision.advance else decision.reason,
             )
         )
         if not decision.advance or decision.next_index is None:
@@ -201,11 +233,13 @@ def execute_walk(
         accept_record = artifact.run_acceptance(
             host,
             run,
-            options.accept.split(),
+            shlex.split(options.accept),
             timeout=options.accept_timeout,
         )
 
-    advice = ledger.build_advice(host) + advice_extra
+    ledger.mark_abandoned(host)
+    spent = sum(record.outcome.cost_usd or 0.0 for record in attempts)
+    advice = ledger.build_advice(host, dispatch_cost_usd=spent) + advice_extra
     document = output.build_result(
         run,
         attempts,
@@ -223,18 +257,12 @@ def _spawn_supervisor(host: Host, run: runs.Run) -> int:
     cmd = [sys.executable, "-m", "lane.cli", SUPERVISE_COMMAND, run.run_id]
     return host.spawn_detached(
         cmd,
-        env=dict(_supervisor_env()),
+        env=dict(os.environ),
         cwd=run.cwd,
         stdin="",
         stdout_path=run.directory / "supervisor.log",
         stderr_path=run.directory / "supervisor.err",
     )
-
-
-def _supervisor_env() -> dict[str, str]:
-    import os
-
-    return dict(os.environ)
 
 
 def run_dispatch(args: argparse.Namespace, host: Host, role: Role) -> int:
@@ -246,6 +274,7 @@ def run_dispatch(args: argparse.Namespace, host: Host, role: Role) -> int:
         permission_mode=args.permission_mode,
         max_attempts=args.max_attempts,
         accept_timeout=args.accept_timeout,
+        lane_timeout=args.lane_timeout,
         axis=args.axis,
         needs_width=args.needs_width,
         min_context=args.min_context,

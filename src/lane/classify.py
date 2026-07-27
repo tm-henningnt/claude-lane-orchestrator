@@ -264,6 +264,15 @@ def classify(
     ):
         return outcome("cold_result", "exited clean, low turn count, no tool use")
 
+    if is_error:
+        # The harness reported an error and no rule above recognised it.
+        # Never read that as success. Treat it as a fault of the Route: the
+        # walk then tries another one, and the empty-Artifact gate stops a
+        # second Attempt from building on half-finished work.
+        return outcome(
+            "provider_refusal", "the harness reported an error it did not name"
+        )
+
     return outcome("ok", "completed")
 
 

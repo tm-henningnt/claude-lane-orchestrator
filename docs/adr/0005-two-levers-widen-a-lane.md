@@ -147,6 +147,19 @@ it. A plain Alias on an iterative Role does not.
 `lane` records `contextWindow` from every Attempt. A width claim is then
 evidence, not intent.
 
+Selection cannot apply run C's finding in advance. Telling a Claude-native
+model from a proxied one means reading a model name, and ADR 0001 forbids
+that. Guidance states no field for it either.
+
+So `lane` detects the case after the fact instead. It compares the observed
+`contextWindow` with the window the Route claimed, and reports a width
+shortfall as advice. The Attempt still runs, and the operator learns the
+lever did nothing rather than believing a width they never had.
+
+Closing this in advance needs a Guidance field naming whether the harness
+already knows a Route's model. That is the sibling project's call, and this
+project must not guess it from a name.
+
 `lane` never writes either variable into a Profile. The pair is safe for
 one process because a Lane pins one model. It is unsafe for a Profile,
 which names four tiers of different sizes.

@@ -178,3 +178,15 @@ def test_fetch_guidance_passes_the_built_command_to_the_host(
             "250000",
         ]
     ]
+
+
+def test_the_answer_counts_what_it_dropped(guidance_doc: dict[str, object]) -> None:
+    """Regression. Both counters stayed at zero, so no filter could be named.
+
+    Selection reports which filter emptied the candidate list. With zero
+    counts its message read "Guidance named 0 route(s)".
+    """
+    answer = parse_guidance(guidance_doc)
+    assert answer.routes_stated == 75
+    assert answer.dropped_not_callable == 13
+    assert answer.routes_stated - answer.dropped_not_callable == len(answer.routes)

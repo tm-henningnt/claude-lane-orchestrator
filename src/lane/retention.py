@@ -2,9 +2,9 @@
 
 Nothing is deleted on success. The Artifact is the evidence of a Dispatch.
 A green acceptance can later prove weak, and the Artifact is the record
-that shows why. Pruning removes that record, so pruning is always an
-explicit operator act. `lane prune` never runs on a schedule and never
-runs with a default rule.
+that shows why. A prune removes that record, so the operator must always
+ask for it. `lane prune` never runs on a schedule. It never runs with a
+default rule.
 """
 
 from __future__ import annotations
@@ -65,7 +65,6 @@ def select_for_removal(
     candidates: list[runs.Run],
     rules: PruneRules,
     *,
-    now: float,
     in_flight: set[str],
 ) -> list[runs.Run]:
     """Choose which Runs a prune removes.
@@ -77,8 +76,11 @@ def select_for_removal(
     the operator still wants; requiring agreement keeps a prune from
     removing more than either rule asked for on its own.
 
-    Ordering is by run id, which sorts by time. The newest `keep` Runs are
-    the last `keep` entries once sorted.
+    The order follows the run id, which sorts by time. So the newest `keep`
+    Runs are the last entries once sorted.
+
+    `rules.cutoff` is already an absolute time, so this function needs no
+    clock.
     """
     assert rules.cutoff is not None or rules.keep is not None, (
         "prune needs a rule: pass --older-than or --keep"
@@ -178,9 +180,7 @@ def prune_runs(args: argparse.Namespace, host: Host) -> int:
             if runs.is_in_flight(entry, host):
                 in_flight.add(entry.name)
 
-    selected = select_for_removal(
-        all_runs, rules, now=host.now(), in_flight=in_flight
-    )
+    selected = select_for_removal(all_runs, rules, in_flight=in_flight)
 
     removed: list[str] = []
     freed_bytes = 0

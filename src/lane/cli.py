@@ -60,6 +60,12 @@ def build_parser() -> argparse.ArgumentParser:
     dispatch.add_argument(
         "--accept-timeout", type=float, default=900.0, help="seconds"
     )
+    dispatch.add_argument(
+        "--lane-timeout",
+        type=float,
+        default=None,
+        help="seconds to allow one Attempt; omit to wait without a limit",
+    )
 
     status = sub.add_parser("status", help="report a Run in progress")
     status.add_argument("run_id")

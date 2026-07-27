@@ -3,13 +3,13 @@
 Guidance orders Routes cheapest first, and its advisory says to read that
 order as a failover order. This module decides when to walk it.
 
-Warning: a Lane can fail after it writes files. A retry then runs the
-Briefing against a tree the first Attempt already changed, and the Artifact
+Warning: a Lane can fail after it writes files. A second Attempt then runs
+the Briefing against a tree the first Attempt already changed. The Artifact
 becomes a mixture of two Dispatches. So an Attempt that wrote anything ends
 the walk. Salvage is a decision about the repository, and the orchestrator
 owns it.
 
-Every function here is pure. The caller re-runs Selection per Attempt,
+Every function here is pure. The caller runs Selection again per Attempt,
 because a later Route can differ in width from an earlier one.
 """
 
@@ -87,7 +87,7 @@ def decide(
     if not artifact_empty:
         return Decision(
             False,
-            "the Attempt wrote files, so a retry would mix two Dispatches",
+            "the Attempt wrote files, so a second Attempt would mix two Dispatches",
         )
 
     if attempts_made >= max_attempts:

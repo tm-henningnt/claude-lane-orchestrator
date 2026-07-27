@@ -4,7 +4,7 @@ description: Choose between a Lane and a Subagent, write a Briefing, and judge a
 ---
 
 `lane` enforces the mechanical rules of a Dispatch: the width table, the
-failover order, the retry limits, the failure classes, and the `claude -p`
+failover order, the Attempt limits, the failure classes, and the `claude -p`
 command itself. This skill does not restate any of that. It states the
 judgement `lane` cannot make for you.
 

@@ -23,8 +23,9 @@ from typing import Sequence
 from lane.host import Host
 from lane.runs import Baseline, Run
 
-# The only git subcommands this module may call. Both are read-only.
-# `diff --no-index` compares two paths and touches no repository state.
+# The only git subcommands this module may call. Both read; neither writes.
+# `diff --no-index` compares two paths and touches no repository state. The
+# test suite asserts every issued command against this list.
 READ_ONLY_GIT_SUBCOMMANDS = ("status", "diff")
 
 # A cap on the acceptance command's timeout, applied when the caller gives

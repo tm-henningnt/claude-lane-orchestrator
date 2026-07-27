@@ -6,7 +6,7 @@ window goes to a Lane. That is not a workaround; it is the only mechanism.
 
 ## What was measured
 
-2026-07-27. A Lane running `claude-opus-5[1m]` spawned a custom subagent,
+2026-07-27. A Lane running a wide Claude Alias spawned a custom subagent,
 defined inline with `claude -p --agents`, pinned to
 `claude-<provider>-<free-1m-model>[1m]`. The proxy reports
 that Alias at 1,000,000 input tokens. The Subagent was asked to read a

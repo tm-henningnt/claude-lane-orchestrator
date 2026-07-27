@@ -171,19 +171,17 @@ def assemble_env(
 ) -> dict[str, str]:
     """Build a Lane's environment. Last source wins.
 
-    Order: the current process environment, then the Profile's `.env`,
-    then `CLAUDE_CONFIG_DIR` at the Profile's path, then the Candidate's
-    environment (the width variables, when they apply). Read `os.environ`
-    when `process_env` is not given; pass a dict in a test.
+    Order: the current process environment, then the Profile's `.env`, then
+    `CLAUDE_CONFIG_DIR` at the Profile's path, then the Candidate's
+    environment. Read `os.environ` when `process_env` is not given.
+
+    Use `assemble_env_checked` when the caller must report a dropped lone
+    override. This form discards that fact.
     """
-    base = dict(process_env) if process_env is not None else dict(os.environ)
-    env_path = profile.path / ".env"
-    if env_path.exists():
-        base.update(parse_dotenv(env_path.read_text(encoding="utf-8")))
-    base["CLAUDE_CONFIG_DIR"] = str(profile.path)
-    base.update(candidate.env)
-    corrected, _dropped = _drop_lone_override(base)
-    return corrected
+    env, _dropped = assemble_env_checked(
+        profile, candidate, process_env=process_env
+    )
+    return env
 
 
 def assemble_env_checked(

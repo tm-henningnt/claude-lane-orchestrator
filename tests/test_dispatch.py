@@ -37,6 +37,7 @@ def _args(tmp_path: Path, config_dir: Path, brief: Path, **over: object) -> argp
         "allow_shared_cwd": False,
         "max_attempts": 3,
         "accept_timeout": 30.0,
+        "lane_timeout": None,
     }
     base.update(over)
     return argparse.Namespace(**base)

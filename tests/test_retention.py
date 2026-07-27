@@ -92,7 +92,7 @@ def test_keep_selects_the_oldest_and_keeps_the_newest(tmp_path: Path) -> None:
         for i, rid in enumerate(run_ids)
     ]
     selected = select_for_removal(
-        candidates, PruneRules(keep=5), now=1000.0, in_flight=set()
+        candidates, PruneRules(keep=5), in_flight=set()
     )
     selected_ids = {run.run_id for run in selected}
     assert selected_ids == set(run_ids[:2])
@@ -117,7 +117,7 @@ def test_older_than_selects_only_runs_past_the_cutoff(tmp_path: Path) -> None:
         created=900.0,
     )
     selected = select_for_removal(
-        [old, new], PruneRules(cutoff=500.0), now=1000.0, in_flight=set()
+        [old, new], PruneRules(cutoff=500.0), in_flight=set()
     )
     assert [run.run_id for run in selected] == [old.run_id]
 
@@ -157,7 +157,6 @@ def test_both_rules_together_require_agreement(tmp_path: Path) -> None:
     selected = select_for_removal(
         candidates,
         PruneRules(cutoff=500.0, keep=2),
-        now=1000.0,
         in_flight=set(),
     )
     # sorted by run_id: a < b < c. keep=2 keeps the newest 2 (b, c),
@@ -178,7 +177,6 @@ def test_a_run_in_flight_is_never_selected(tmp_path: Path) -> None:
     selected = select_for_removal(
         [run],
         PruneRules(cutoff=500.0, keep=0),
-        now=1000.0,
         in_flight={run.run_id},
     )
     assert selected == []
