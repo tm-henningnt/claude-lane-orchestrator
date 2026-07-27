@@ -94,6 +94,23 @@ Profile once, by hand, and never at dispatch time.
 time, and it does not read `aimux`'s own configuration. `lane` only reads
 the path you write in `profiles.toml`.
 
+## The redaction hook
+
+This repository becomes public. An Alias names a subscription, so AGENTS.md
+forbids one in a committed file. A hook enforces that rule.
+
+Enable it once per clone:
+
+```
+git config core.hooksPath .githooks
+```
+
+Run the same check by hand at any time:
+
+```
+python3 scripts/check-redaction.py
+```
+
 ## Configuration
 
 Two TOML files, both read with `tomllib`.
