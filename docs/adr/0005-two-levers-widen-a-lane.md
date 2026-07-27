@@ -128,17 +128,6 @@ or a count over a whole repository.
 Read `needs_width` as "this work needs the input present at once", not as
 "this work reads a lot". A chunkable read is narrow work.
 
-## What stays unmeasured
-
-Whether a provider honours a `context_tokens` above 200,000 on a Route
-with no Wide Alias. The refusal is loud, so this is safe to discover in
-use.
-
-Whether width helps when the input arrives in the conversation rather than
-in a file. Every measurement here read a file, and a file can be read again.
-Content already in context cannot, so that case may differ. It is not
-measured.
-
 ## Amendment 2, measured 2026-07-27: width buys latency, not capability
 
 Run B left one question: how much a task that needs the whole input at once
@@ -188,6 +177,58 @@ width discards most of the candidates and makes `no_route` more likely.
 So set `needs_width` only when the input cannot be read again — when it
 arrives in the conversation rather than from disk. For work that reads files,
 leave it false and accept the slower Attempt.
+
+## Amendment 3, measured 2026-07-27: the budget is a compaction threshold
+
+The window a Lane reports is not a cap on what it sends. It is the point at
+which the harness compacts.
+
+The test put the input in the prompt rather than in a file, because a file can
+be read again and a conversation cannot. A 1,394,235-byte ledger, about
+348,000 tokens, went to the Lane on stdin. One entry deep inside carried a
+marker. The Lane had to report that marker, with no file to read.
+
+| Window reported | Input tokens sent | Turns | Result | Cost |
+| --- | --- | --- | --- | --- |
+| 200,000 | 416,088 | 1 | correct | 2.08 |
+
+The Lane sent 416,088 input tokens while reporting a 200,000-token window,
+and answered correctly.
+
+### Read `contextWindow` correctly
+
+That field states when the harness will compact. It does not state a limit on
+one request. Nothing compacts on the first turn, because no earlier turn
+exists to summarise, so the whole prompt goes to the provider. The provider's
+own limit is what refuses an oversized first turn, and this Route accepted
+416,088 tokens.
+
+So a single large prompt does not need a width lever. The lever governs a
+conversation that grows over many turns, not one big first turn.
+
+### Warning: this raises the cost of a careless Briefing
+
+That one turn cost 2.08, against about 0.38 for the same answer found by
+reading a file. A Briefing that inlines a large body pays for every token of
+it, at once, with no cache to amortise it. Put a large input in a file and
+name the file in the Briefing.
+
+### What did not run
+
+The same test with the pair set. The Route's monthly quota ended before that
+arm ran, so this amendment is one measurement, not a comparison. The narrow
+result alone answers the question that was open: an in-conversation prompt
+does not need the wider budget to succeed.
+
+## What stays unmeasured
+
+Whether a provider honours a `context_tokens` above 200,000 on a Route
+with no Wide Alias. The refusal is loud, so this is safe to discover in
+use.
+
+How much a wide window helps an in-conversation prompt. Amendment 3 measures
+the narrow case only. The wide arm did not run, because the Route's quota
+ended first.
 
 ## Consequences
 

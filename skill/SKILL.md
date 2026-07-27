@@ -26,6 +26,16 @@ One case overrides size. Cheap non-Anthropic bulk work is Lane work
 whatever its size, because a Subagent cannot run a proxy Alias. A
 Subagent's model parameter accepts four tier names and nothing else.
 
+## Warning: name a file, do not inline a large body
+
+Measured 2026-07-27, ADR 0005 amendment 3. A Briefing that inlined about
+348,000 tokens cost 2.08 for one answer. The same answer, found by reading a
+file, cost about 0.38. An inlined body pays for every token at once, with no
+cache to amortise it.
+
+So state the path and let the Lane read it. A Briefing names the files in
+scope; it does not carry them.
+
 ## Warning: width is a latency lever, not a capability lever
 
 Measured 2026-07-27, ADR 0005 amendment 2. A task built to need a whole
