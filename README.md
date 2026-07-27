@@ -11,8 +11,13 @@ two ways to do that, and they are not interchangeable:
   `docs/adr/0002-a-subagent-cannot-be-widened.md`.
 - A **Lane** is a separate Claude Code process with its own environment,
   so it carries its own model, its own credential and its own context
-  budget. A Lane is the only way to use a window wider than 200,000
-  tokens.
+  budget.
+
+A Lane is the only way to reach two things. A window wider than 200,000
+tokens — see `docs/adr/0002-a-subagent-cannot-be-widened.md`. And a model
+that is not a Claude tier, because a Subagent's model parameter accepts
+four tier names and no Alias — see
+`docs/adr/0004-a-subagent-cannot-run-a-proxy-alias.md`.
 
 This project owns the Lane: how one is launched, how it is briefed, how
 its result is judged, and which role gets which.
@@ -48,6 +53,19 @@ text names private hosts and subscription state.
 
 ## State of the work
 
-Seeded 2026-07-27 from a design session in the sibling project. Nothing is
-implemented yet. Read `.scratch/lane-design-notes.md` for the measured
-facts and the open questions, then `CONTEXT.md` for the vocabulary.
+Seeded 2026-07-27 from a design session in the sibling project. Designed
+later the same day. Nothing is implemented yet.
+
+Read in this order:
+
+1. `CONTEXT.md` for the vocabulary.
+2. `docs/adr/` for the five decisions and every measurement.
+3. `.scratch/lane-v1/spec.md` for the command surface and the algorithm.
+4. `.scratch/lane-v1/issues/` for the fourteen tickets.
+
+`.scratch/lane-design-notes.md` holds the original session notes. Three of
+its claims are now wrong, and its own header says which.
+
+The tool is called `lane`. It is Python, standard library only, and it
+reads `litellm-maintainer guidance --json` per Attempt. It states no model
+name.

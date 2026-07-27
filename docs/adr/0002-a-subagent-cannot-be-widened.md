@@ -8,7 +8,7 @@ window goes to a Lane. That is not a workaround; it is the only mechanism.
 
 2026-07-27. A Lane running `claude-opus-5[1m]` spawned a custom subagent,
 defined inline with `claude -p --agents`, pinned to
-`claude-openrouter-nemotron-3-ultra-550b-a55b-free[1m]`. The proxy reports
+`claude-<provider>-<free-1m-model>[1m]`. The proxy reports
 that Alias at 1,000,000 input tokens. The Subagent was asked to read a
 303,237-token file with the Read tool alone and report its final line.
 
@@ -24,7 +24,7 @@ A 1,000,000-token window holds 303,237 tokens without compacting once.
 
 Three settings were ruled out. The operator's `qlaude` Profile sets
 `CLAUDE_CODE_MAX_CONTEXT_TOKENS=983616` and
-`CLAUDE_CODE_SUBAGENT_MODEL=qwen3.7-max`, and its Subagents still budget
+`CLAUDE_CODE_SUBAGENT_MODEL=<a-1m-model>`, and its Subagents still budget
 200,000. This run additionally pinned the model per Subagent through
 `--agents`, with the same outcome.
 

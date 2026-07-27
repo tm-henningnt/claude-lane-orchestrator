@@ -23,9 +23,10 @@ _Avoid_: external subagent, simulated subagent, worker, session
 
 **Profile**:
 The isolated environment a Lane runs in: one configuration directory, one
-credential, one set of model variables. `aimux` manages these, and its
-`private` list is what makes a Profile's `.env` its own rather than
-shared.
+credential, one set of model variables. A Profile must be authenticated
+before a Lane can use it, and that authentication is not portable — a
+copied configuration directory reports `Not logged in`. So a Profile is
+created once, by hand, and never at dispatch time.
 _Avoid_: config, environment, account
 
 **Dispatch**:
@@ -57,9 +58,10 @@ _Avoid_: output, deliverable
 ### Choosing who does the work
 
 **Role**:
-What a Dispatch is for: planner, orchestrator, implementer, reviewer. A
-Role decides the quality axis to ask Guidance for, and whether the work
-needs a Lane or a Subagent.
+What a Dispatch is for: planner, implementer, reviewer, bulk. A Role
+decides the quality axis to ask Guidance for, whether the work needs
+width, and whether compaction may be disabled. The orchestrator is not a
+Role, because nothing dispatches it.
 _Avoid_: agent type, persona, job
 
 **Role Map**:
@@ -76,11 +78,12 @@ costs and how wide its window is.
 _Avoid_: catalogue, registry, model list
 
 **Wide Alias**:
-The Alias that yields a model's full context window in a
-name-reading harness. Distinct from the Alias that merely names the
-model: the sibling project calls it a Client-Facing Variant and marks it
-with a suffix. Dispatch a Lane to the plain Alias and the window is
-200,000 whatever Guidance stated.
+The Alias that yields a model's full context window in a name-reading
+harness. Guidance names it per Route in the `wide_alias` field. Distinct
+from the Alias that merely names the model: dispatch a Lane to the plain
+Alias and the window is 200,000 whatever Guidance stated. A Route can
+report a large `context_tokens` and no Wide Alias. Read those two fields
+together, never `context_tokens` alone.
 _Avoid_: 1m alias, variant, suffix
 
 ### How a Dispatch fails
@@ -90,11 +93,45 @@ A Subagent fed more than its budget. Claude Code reports
 `Autocompact is thrashing: the context refilled to the limit within 3
 turns of the previous compact`. It names a reading strategy as the cause
 and is wrong to: the work belongs in a Lane. Distinct from a provider
-refusing an oversized request, which names the context window.
+refusing an oversized request, which names the context window. A Lane
+with compaction disabled cannot thrash, so it fails as a provider
+refusal instead. That refusal is the clearer failure.
 _Avoid_: context overflow, compaction, out of memory
 
 **Cold Result**:
 A Result returned fast with no tool calls. It means the Dispatch did not
 do the work, whatever the text claims. Re-dispatch with an explicit
-instruction to use its tools.
+instruction to use its tools. A Cold Result is not a fault of the Route,
+so it never advances the failover order.
 _Avoid_: empty response, failure
+
+### What a Dispatch leaves behind
+
+**Run**:
+The record of one Dispatch, held in one directory outside the repository.
+It holds the Briefing, the Baseline, each Attempt, the Artifact and the
+acceptance outcome. A Run is named by a sortable id and is never deleted
+automatically.
+_Avoid_: job, session, log
+
+**Attempt**:
+One launch of one Alias inside one Run. A Dispatch makes a second Attempt
+only when the first failed and wrote nothing. Each Attempt resolves its
+own Alias and its own environment, because a later Route can differ in
+width from an earlier one.
+_Avoid_: retry, try, invocation
+
+**Baseline**:
+The git state recorded before a Lane starts: the HEAD commit and the
+files already dirty. The Artifact is the difference from the Baseline, so
+work the Dispatch did not do is excluded. Recording it is read-only; a
+Dispatch never changes git state.
+_Avoid_: snapshot, checkpoint, stash
+
+**Single-Pass Role**:
+A Role that reads a large input once and answers once, such as planner or
+reviewer. Compaction cannot help such a Role, so a Single-Pass Role may
+run with compaction disabled and reach a window above 200,000 without a
+Wide Alias. An iterative Role must keep compaction, because it needs many
+turns.
+_Avoid_: one-shot, read-only, stateless
