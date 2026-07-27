@@ -19,7 +19,6 @@ def test_the_four_roles_load(config_dir: Path) -> None:
 def test_a_single_pass_role_says_so(config_dir: Path) -> None:
     roles = config.load_roles(config_dir / "roles.toml")
     assert roles["planner"].single_pass is True
-    assert roles["planner"].needs_width is True
     assert roles["implementer"].single_pass is False
 
 
@@ -67,8 +66,8 @@ def test_an_absent_override_keeps_the_role_value(config_dir: Path) -> None:
     role = config.resolve_role(
         config.load_roles(config_dir / "roles.toml"), "planner"
     )
-    assert role.overridden().min_context == 500_000
-    assert role.overridden(needs_width=False).needs_width is False
+    assert role.overridden().single_pass is True
+    assert role.overridden(needs_width=True).needs_width is True
 
 
 def test_a_bad_axis_is_refused(tmp_path: Path) -> None:
@@ -125,3 +124,21 @@ def test_dispatch_with_an_unknown_role_exits_non_zero(
     )
     assert code != 0
     assert "nosuchrole" in capsys.readouterr().err
+
+
+def test_no_seeded_role_requires_width(config_dir: Path) -> None:
+    """ADR 0005, amendment 2. Width costs reach and buys only latency.
+
+    A task built to need a whole 336,000-token file at once succeeded at
+    200,000 tokens every time, because a file can be read again. Requiring
+    width discards most callable Routes for no gain in capability.
+
+    Set `needs_width` only when the input cannot be read again. If you change
+    this test, say in the commit why the measurement no longer holds.
+    """
+    roles = config.load_roles(config_dir / "roles.toml")
+    demanding = [name for name, role in roles.items() if role.needs_width]
+    assert demanding == [], (
+        f"these Roles require width: {demanding}. Width is a latency lever,"
+        " not a capability lever, for work that reads files."
+    )

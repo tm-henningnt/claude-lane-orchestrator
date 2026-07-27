@@ -134,9 +134,60 @@ Whether a provider honours a `context_tokens` above 200,000 on a Route
 with no Wide Alias. The refusal is loud, so this is safe to discover in
 use.
 
-How much a genuinely simultaneous task gains from the wider budget. Run B
-shows the common read is chunkable, so a task that truly needs simultaneous
-context has not been measured here.
+Whether width helps when the input arrives in the conversation rather than
+in a file. Every measurement here read a file, and a file can be read again.
+Content already in context cannot, so that case may differ. It is not
+measured.
+
+## Amendment 2, measured 2026-07-27: width buys latency, not capability
+
+Run B left one question: how much a task that needs the whole input at once
+gains from the wider budget. This measures it.
+
+The task was built to resist chunking. A 1,344,125-byte file, about 336,000
+tokens, holds 16,000 records. Eight of them form a chain: each names the next
+by number, and the last carries a payload. Following the chain needs lookups
+spread across the whole file. The Lane was allowed the Read tool only, so it
+could not search.
+
+Two runs of each configuration, same task, same Route.
+
+| Run | Window | Turns | Duration | Cost | Correct |
+| --- | --- | --- | --- | --- | --- |
+| 1 narrow | 200,000 | 11 | 41 s | 0.79 | yes |
+| 1 wide | 500,000 | 11 | 27 s | 0.38 | yes |
+| 2 narrow | 200,000 | 11 | 39 s | 0.37 | yes |
+| 2 wide | 500,000 | 11 | 25 s | 0.38 | yes |
+
+### The narrow Lane solved it every time
+
+That is the finding that matters. A task built to need the whole file at once
+succeeded at 200,000 tokens, twice. A file can be read again, so the Lane
+re-read instead of holding. Width was never needed for the work to be
+possible.
+
+### Latency improves, and it is the only reliable gain
+
+The wide Lane finished in about 26 seconds against about 40. That held in
+both runs, so roughly a third faster.
+
+### Warning: do not claim a cost saving
+
+Run 1 looks like a halving and run 2 shows no difference. One narrow run cost
+0.79 and the other 0.37, for identical work. So the wide window did not lower
+the mean cost in two runs; it removed one expensive outlier, which a
+compaction pass explains. Two runs cannot separate a lower mean from a
+narrower spread. Do not state a cost saving from this data.
+
+### Consequence: `needs_width` should be rare
+
+Width is a latency lever for file-shaped work, not a capability lever. It
+also costs reach: 17 of 62 callable Routes carry a Wide Alias, so requiring
+width discards most of the candidates and makes `no_route` more likely.
+
+So set `needs_width` only when the input cannot be read again — when it
+arrives in the conversation rather than from disk. For work that reads files,
+leave it false and accept the slower Attempt.
 
 ## Consequences
 

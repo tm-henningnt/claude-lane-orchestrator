@@ -13,10 +13,20 @@
 #              Never set this on a Role that runs many turns.
 # prefer       free or flat_rate, for bulk work where cost beats score
 
+# Warning: needs_width costs reach. Only some Routes carry a Wide Alias, so
+# a width requirement discards most candidates and makes "no route" likely.
+#
+# Measured 2026-07-27 (ADR 0005, amendment 2): a task built to need a whole
+# 336,000-token file at once succeeded at 200,000 tokens every time, because
+# a file can be read again. Width bought about a third less latency and no
+# proven cost saving.
+#
+# So leave needs_width false for work that reads files. Set it only when the
+# input cannot be read again, because it arrives in the conversation.
+
 [roles.planner]
 axis = "reasoning"
-needs_width = true
-min_context = 500000
+needs_width = false
 single_pass = true
 
 [roles.implementer]
@@ -26,8 +36,7 @@ single_pass = false
 
 [roles.reviewer]
 axis = "coding"
-needs_width = true
-min_context = 300000
+needs_width = false
 single_pass = true
 
 [roles.bulk]

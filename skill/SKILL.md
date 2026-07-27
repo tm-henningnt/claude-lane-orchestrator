@@ -26,6 +26,17 @@ One case overrides size. Cheap non-Anthropic bulk work is Lane work
 whatever its size, because a Subagent cannot run a proxy Alias. A
 Subagent's model parameter accepts four tier names and nothing else.
 
+## Warning: width is a latency lever, not a capability lever
+
+Measured 2026-07-27, ADR 0005 amendment 2. A task built to need a whole
+336,000-token file at once succeeded at 200,000 tokens every time. A file can
+be read again, so a Lane re-reads instead of holding. The wide Lane finished
+about a third faster and showed no proven cost saving.
+
+Only some Routes carry a Wide Alias, so a width requirement discards most
+candidates. Ask for width only when the input cannot be read again, because it
+arrives in the conversation rather than from disk.
+
 ## 2. How to write a Briefing
 
 A Lane starts with no conversation context. State four things.
