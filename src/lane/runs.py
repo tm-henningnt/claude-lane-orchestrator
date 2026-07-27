@@ -91,6 +91,14 @@ class Run:
     def baseline_path(self) -> Path:
         return self.directory / BASELINE_FILE
 
+    def attempt_record_path(self, n: int) -> Path:
+        """Where this tool records its own view of an Attempt.
+
+        Kept apart from `attempt_json_path`, which holds the Lane's own
+        output verbatim. One file per writer keeps both readable.
+        """
+        return self.directory / f"attempt-{n:02d}.record.json"
+
     def attempt_json_path(self, n: int) -> Path:
         return self.directory / f"attempt-{n:02d}.json"
 

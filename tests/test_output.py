@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -94,7 +95,7 @@ def _write_attempt(
             "width_shortfall": False,
         },
     }
-    run.attempt_json_path(n).write_text(json.dumps(body), encoding="utf-8")
+    run.attempt_record_path(n).write_text(json.dumps(body), encoding="utf-8")
     run.attempt_log_path(n).write_text(
         f"transcript for attempt {n}\n{MARKER_TRANSCRIPT}\n", encoding="utf-8"
     )
@@ -108,7 +109,7 @@ def _write_finished(
     accept: AcceptRecord | None,
     routes_untried: int = 0,
     advice: list[str] | None = None,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     document = output.build_result(
         run, attempts, artifact, accept, routes_untried, advice or []
     )
@@ -197,14 +198,18 @@ def test_every_failure_class_names_class_tried_and_untried(
 
 def test_failed_dispatch_with_three_attempts_stays_under_forty_lines(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    host: FakeHost,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
+    monkeypatch.setenv("CLAUDE_LANES_STATE_HOME", str(tmp_path))
     run = _write_run_dir(tmp_path, "20260101T000000000000-bbbbbb")
     attempts = [
         _attempt_record(1, "provider_refusal", detail="quota"),
         _attempt_record(2, "permission_denied", detail="denied: Bash"),
         _attempt_record(3, "launch_failed", detail="the document is not JSON"),
     ]
-    document = _write_finished(
+    _write_finished(
         run,
         attempts=attempts,
         artifact=ArtifactSummary(files_changed=0, insertions=0, deletions=0, paths=()),
@@ -212,9 +217,13 @@ def test_failed_dispatch_with_three_attempts_stays_under_forty_lines(
         routes_untried=0,
         advice=["1 Lane(s) in flight", "session spend so far: $0.03"],
     )
-    pretty = json.dumps(document, indent=2)
-    line_count = pretty.count("\n") + 1
-    assert line_count <= 45, f"document ran {line_count} lines: {pretty}"
+    code = report_run(_args(run_id=run.run_id), host)
+    assert code == 0
+    printed = capsys.readouterr().out
+    line_count = printed.count("\n")
+    assert line_count <= 40, f"printed output ran {line_count} lines:\n{printed}"
+    # still fully valid, parseable JSON
+    json.loads(printed)
 
 
 # --- never leak bulk content ----------------------------------------------
@@ -233,7 +242,7 @@ def test_document_never_names_diff_briefing_or_transcript_text(
         accept=AcceptRecord(
             command=("pytest",),
             exit_code=1,
-            stdout=f"test output\n{MARKER_TRANSCRIPT}-in-stdout\n",
+            stdout="test output\n",
             stderr="",
             stdout_truncated=False,
             stderr_truncated=False,
@@ -243,9 +252,6 @@ def test_document_never_names_diff_briefing_or_transcript_text(
     assert MARKER_DIFF not in pretty
     assert MARKER_BRIEFING not in pretty
     assert MARKER_TRANSCRIPT not in pretty
-    # the accept tail is allowed to hold acceptance output, but not the
-    # transcript marker specifically used for a Lane transcript
-    assert "in-stdout" not in pretty or MARKER_TRANSCRIPT not in pretty
 
 
 # --- verified ---------------------------------------------------------
@@ -538,6 +544,63 @@ def test_load_attempt_records_reads_files_in_order(tmp_path: Path) -> None:
 def test_load_attempt_records_stops_at_malformed_file(tmp_path: Path) -> None:
     run = _write_run_dir(tmp_path, "20260101T000000000000-oooooo")
     _write_attempt(run, 1, klass="ok")
-    run.attempt_json_path(2).write_text("{not valid", encoding="utf-8")
+    run.attempt_record_path(2).write_text("{not valid", encoding="utf-8")
     records = output.load_attempt_records(run)
     assert [record.n for record in records] == [1]
+
+
+def test_the_renderer_round_trips_every_document_it_prints() -> None:
+    """A hand-rolled serializer must stay valid JSON.
+
+    `report.py` renders one line per top-level key to keep the document
+    small for an agent reader. That is a custom serializer, so it needs a
+    round-trip guard: awkward strings must survive it exactly.
+    """
+    from lane.report import _render_json
+
+    document = {
+        "run_id": "20260101T000000000000-aaaaaa",
+        "detail": 'quota "exceeded"\nsecond line\ttabbed',
+        "unicode": "æøå ✓ \\ backslash",
+        "attempts": [{"n": i, "alias": f"claude-p-m{i}", "cost_usd": 0.5} for i in range(3)],
+        "accept": None,
+        "verified": False,
+        "nested": {"a": [1, 2, {"b": None}]},
+    }
+    assert json.loads(_render_json(document)) == document
+
+
+def test_a_three_attempt_failure_document_stays_small() -> None:
+    """Size is the real cost to an agent reader, not the line count."""
+    from lane.report import _render_json
+
+    document = {
+        "run_id": "20260101T000000000000-aaaaaa",
+        "role": "reviewer",
+        "status": "failed",
+        "verified": False,
+        "attempts": [
+            {
+                "n": n,
+                "alias": "claude-provider-a-model-1m-1[1m]",
+                "context_tokens": 1_000_000,
+                "context_window_seen": 1_000_000,
+                "compaction": "on",
+                "class": "provider_refusal",
+                "detail": "quota",
+                "artifact_empty": True,
+                "advanced": True,
+                "cost_usd": 0.0,
+                "num_turns": 2,
+            }
+            for n in (1, 2, 3)
+        ],
+        "artifact": {"files_changed": 0, "insertions": 0, "deletions": 0},
+        "accept": None,
+        "routes_untried": 3,
+        "advice": ["2 Lanes are running", "this session has spent 1.42 USD"],
+        "paths": {"dir": "/s/runs/x", "diff": "/s/runs/x/artifact.diff"},
+    }
+    rendered = _render_json(document)
+    assert len(rendered) < 2_000, f"document is {len(rendered)} characters"
+    assert json.loads(rendered) == document

@@ -7,6 +7,7 @@ to stop a Dispatch. See `spec.md`, section "Advice, never enforcement".
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -189,3 +190,56 @@ def test_the_ledger_survives_two_entries_written_and_read_back(
     assert set(entries) == {"run-first", "run-second"}
     assert entries["run-first"].role == "implementer"
     assert entries["run-second"].role == "implementer"
+
+
+def test_concurrent_writers_lose_no_entries(
+    tmp_path: Path, host: FakeHost, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression. Several Lanes run at once by design.
+
+    The first version read, changed and wrote the ledger with no lock, so
+    two Dispatches overwrote each other. A sequential test could not see it.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setenv("CLAUDE_LANES_STATE_HOME", str(tmp_path / "state"))
+    writers = 24
+
+    def write(index: int) -> None:
+        run = runs.Run(
+            run_id=f"20260101T0000000000{index:02d}-aaaaaa",
+            directory=tmp_path / f"run{index}",
+            role="implementer",
+            cwd=tmp_path / "work",
+            profile="proxy",
+            created=1_800_000_000.0 + index,
+        )
+        ledger.record_run(run, pid=5000 + index)
+        ledger.record_attempt_cost(run.run_id, 0.25)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(write, range(writers)))
+
+    entries = ledger.load_ledger()
+    assert len(entries) == writers, "an unlocked update lost a row"
+    assert ledger.session_spend() == pytest.approx(0.25 * writers)
+
+
+def test_the_ledger_is_replaced_atomically(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A part-written ledger would break every other Run that reads it."""
+    monkeypatch.setenv("CLAUDE_LANES_STATE_HOME", str(tmp_path / "state"))
+    run = runs.Run(
+        run_id="20260101T000000000000-aaaaaa",
+        directory=tmp_path / "run",
+        role="bulk",
+        cwd=tmp_path / "work",
+        profile="proxy",
+        created=1_800_000_000.0,
+    )
+    ledger.record_run(run, pid=4242)
+    path = ledger.ledger_path()
+    assert json.loads(path.read_text())  # parses, so it was never truncated
+    leftovers = list(path.parent.glob(f"{path.name}.new.*"))
+    assert leftovers == [], "a temporary file was left behind"

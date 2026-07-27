@@ -2,7 +2,7 @@
   "schema_version": "2",
   "axis": "coding",
   "prefer": null,
-  "derived_at": "2026-07-27T14:05:16.898991+00:00",
+  "derived_at": "2026-07-27T14:33:26.074779+00:00",
   "feed_generated_at": "2026-07-26T19:06:11.481Z",
   "warnings": [],
   "client_advisory": {
@@ -112,8 +112,8 @@
       "why": "scores 68.8 on the requested axis; no marginal cost, drains a flat-rate window",
       "routes": [
         {
-          "alias": "claude-provider-a-model-1m-1",
-          "offering_id": "provider-a:model-1m-1",
+          "alias": "claude-provider-a-model-1m-2",
+          "offering_id": "provider-a:model-1m-2",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -123,13 +123,13 @@
           "output_usd_per_1m_tokens": 4.4,
           "context_tokens": 1000000,
           "max_output_tokens": 131072,
-          "wide_alias": "claude-provider-a-model-1m-1[1m]",
+          "wide_alias": "claude-provider-a-model-1m-2[1m]",
           "reason": null,
           "refills_at": null
         },
         {
-          "alias": "claude-provider-b-model-1m-1",
-          "offering_id": "provider-b:model-1m-1",
+          "alias": "claude-provider-b-model-1m-3",
+          "offering_id": "provider-b:model-1m-3",
           "provider_id": "provider-b",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -166,8 +166,8 @@
       "why": "scores 66 on the requested axis; no marginal cost, drains a flat-rate window",
       "routes": [
         {
-          "alias": "claude-provider-a-model-1m-1",
-          "offering_id": "provider-a:model-1m-1",
+          "alias": "claude-provider-a-model-1m-4",
+          "offering_id": "provider-a:model-1m-4",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -177,13 +177,13 @@
           "output_usd_per_1m_tokens": 7.5,
           "context_tokens": 1000000,
           "max_output_tokens": 65536,
-          "wide_alias": "claude-provider-a-model-1m-1[1m]",
+          "wide_alias": "claude-provider-a-model-1m-4[1m]",
           "reason": null,
           "refills_at": null
         },
         {
-          "alias": "claude-provider-b-model-1m-1",
-          "offering_id": "provider-b:model-1m-1",
+          "alias": "claude-provider-b-model-1m-5",
+          "offering_id": "provider-b:model-1m-5",
           "provider_id": "provider-b",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -221,8 +221,8 @@
       "why": "scores 61.8 on the requested axis; no marginal cost, drains a flat-rate window",
       "routes": [
         {
-          "alias": "claude-provider-a-model-500k-1",
-          "offering_id": "provider-a:model-500k-1",
+          "alias": "claude-provider-a-model-500k-2",
+          "offering_id": "provider-a:model-500k-2",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -260,8 +260,8 @@
       "why": "scores 60.8 on the requested axis; no marginal cost, drains a flat-rate window",
       "routes": [
         {
-          "alias": "claude-provider-a-model-500k-1",
-          "offering_id": "provider-a:model-500k-1",
+          "alias": "claude-provider-a-model-500k-3",
+          "offering_id": "provider-a:model-500k-3",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -299,8 +299,8 @@
       "why": "scores 60.2 on the requested axis; no marginal cost, drains a flat-rate window",
       "routes": [
         {
-          "alias": "claude-provider-a-model-1m-1",
-          "offering_id": "provider-a:model-1m-1",
+          "alias": "claude-provider-a-model-1m-6",
+          "offering_id": "provider-a:model-1m-6",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -310,7 +310,7 @@
           "output_usd_per_1m_tokens": 0.87,
           "context_tokens": 1048576,
           "max_output_tokens": 128000,
-          "wide_alias": "claude-provider-a-model-1m-1[1m]",
+          "wide_alias": "claude-provider-a-model-1m-6[1m]",
           "reason": null,
           "refills_at": null
         }
@@ -337,8 +337,8 @@
       "why": "scores 59.4 on the requested axis; no marginal cost, drains a flat-rate window",
       "routes": [
         {
-          "alias": "claude-provider-a-model-1m-1",
-          "offering_id": "provider-a:model-1m-1",
+          "alias": "claude-provider-a-model-1m-7",
+          "offering_id": "provider-a:model-1m-7",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -348,13 +348,13 @@
           "output_usd_per_1m_tokens": 0.87,
           "context_tokens": 1000000,
           "max_output_tokens": 384000,
-          "wide_alias": "claude-provider-a-model-1m-1[1m]",
+          "wide_alias": "claude-provider-a-model-1m-7[1m]",
           "reason": null,
           "refills_at": null
         },
         {
-          "alias": "claude-provider-b-model-1m-1",
-          "offering_id": "provider-b:model-1m-1",
+          "alias": "claude-provider-b-model-1m-8",
+          "offering_id": "provider-b:model-1m-8",
           "provider_id": "provider-b",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -391,8 +391,8 @@
       "why": "scores 58.8 on the requested axis; no marginal cost, drains a flat-rate window",
       "routes": [
         {
-          "alias": "claude-provider-a-model-500k-1",
-          "offering_id": "provider-a:model-500k-1",
+          "alias": "claude-provider-a-model-500k-4",
+          "offering_id": "provider-a:model-500k-4",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -430,8 +430,8 @@
       "why": "scores 58.6 on the requested axis; no marginal cost, drains a flat-rate window",
       "routes": [
         {
-          "alias": "claude-provider-a-model-1m-1",
-          "offering_id": "provider-a:model-1m-1",
+          "alias": "claude-provider-a-model-1m-9",
+          "offering_id": "provider-a:model-1m-9",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -441,7 +441,7 @@
           "output_usd_per_1m_tokens": 1.2,
           "context_tokens": 1000000,
           "max_output_tokens": 131072,
-          "wide_alias": "claude-provider-a-model-1m-1[1m]",
+          "wide_alias": "claude-provider-a-model-1m-9[1m]",
           "reason": null,
           "refills_at": null
         }
@@ -485,8 +485,8 @@
           "refills_at": null
         },
         {
-          "alias": "claude-provider-a-model-1m-1",
-          "offering_id": "provider-a:model-1m-1",
+          "alias": "claude-provider-a-model-1m-10",
+          "offering_id": "provider-a:model-1m-10",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -496,7 +496,7 @@
           "output_usd_per_1m_tokens": 0.28,
           "context_tokens": 1000000,
           "max_output_tokens": 128000,
-          "wide_alias": "claude-provider-a-model-1m-1[1m]",
+          "wide_alias": "claude-provider-a-model-1m-10[1m]",
           "reason": null,
           "refills_at": null
         }
@@ -523,8 +523,8 @@
       "why": "scores 56.2 on the requested axis; reachable free; 1 further Route(s) if this one refuses",
       "routes": [
         {
-          "alias": "claude-provider-c-model-narrow-1",
-          "offering_id": "provider-c:model-narrow-1",
+          "alias": "claude-provider-c-model-narrow-2",
+          "offering_id": "provider-c:model-narrow-2",
           "provider_id": "provider-c",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -539,8 +539,8 @@
           "refills_at": null
         },
         {
-          "alias": "claude-provider-a-model-1m-1",
-          "offering_id": "provider-a:model-1m-1",
+          "alias": "claude-provider-a-model-1m-11",
+          "offering_id": "provider-a:model-1m-11",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -550,7 +550,7 @@
           "output_usd_per_1m_tokens": 0.28,
           "context_tokens": 1000000,
           "max_output_tokens": 384000,
-          "wide_alias": "claude-provider-a-model-1m-1[1m]",
+          "wide_alias": "claude-provider-a-model-1m-11[1m]",
           "reason": null,
           "refills_at": null
         }
@@ -578,8 +578,8 @@
       "why": "scores 55.9 on the requested axis; no marginal cost, drains a flat-rate window",
       "routes": [
         {
-          "alias": "claude-provider-a-model-1m-1",
-          "offering_id": "provider-a:model-1m-1",
+          "alias": "claude-provider-a-model-1m-12",
+          "offering_id": "provider-a:model-1m-12",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -589,13 +589,13 @@
           "output_usd_per_1m_tokens": 1.6,
           "context_tokens": 1000000,
           "max_output_tokens": 65536,
-          "wide_alias": "claude-provider-a-model-1m-1[1m]",
+          "wide_alias": "claude-provider-a-model-1m-12[1m]",
           "reason": null,
           "refills_at": null
         },
         {
-          "alias": "claude-provider-b-model-1m-1",
-          "offering_id": "provider-b:model-1m-1",
+          "alias": "claude-provider-b-model-1m-13",
+          "offering_id": "provider-b:model-1m-13",
           "provider_id": "provider-b",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -632,8 +632,8 @@
       "why": "scores 55.8 on the requested axis; no marginal cost, drains a flat-rate window",
       "routes": [
         {
-          "alias": "claude-provider-a-model-500k-1",
-          "offering_id": "provider-a:model-500k-1",
+          "alias": "claude-provider-a-model-500k-5",
+          "offering_id": "provider-a:model-500k-5",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -671,8 +671,8 @@
       "why": "scores 54.5 on the requested axis; no marginal cost, drains a flat-rate window",
       "routes": [
         {
-          "alias": "claude-provider-a-model-1m-1",
-          "offering_id": "provider-a:model-1m-1",
+          "alias": "claude-provider-a-model-1m-14",
+          "offering_id": "provider-a:model-1m-14",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -682,7 +682,7 @@
           "output_usd_per_1m_tokens": 3,
           "context_tokens": 1000000,
           "max_output_tokens": 65536,
-          "wide_alias": "claude-provider-a-model-1m-1[1m]",
+          "wide_alias": "claude-provider-a-model-1m-14[1m]",
           "reason": null,
           "refills_at": null
         }
@@ -711,8 +711,8 @@
       "why": "scores 53.7 on the requested axis; metered, so it bills per token",
       "routes": [
         {
-          "alias": "claude-provider-d-model-narrow-1",
-          "offering_id": "provider-d:model-narrow-1",
+          "alias": "claude-provider-d-model-narrow-3",
+          "offering_id": "provider-d:model-narrow-3",
           "provider_id": "provider-d",
           "cost_basis": "metered",
           "entitlement": "per_model",
@@ -749,8 +749,8 @@
       "why": "scores 52.6 on the requested axis; no marginal cost, drains a flat-rate window",
       "routes": [
         {
-          "alias": "claude-provider-a-model-500k-1",
-          "offering_id": "provider-a:model-500k-1",
+          "alias": "claude-provider-a-model-500k-6",
+          "offering_id": "provider-a:model-500k-6",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -787,8 +787,8 @@
       "why": "scores 49.3 on the requested axis; reachable free; 1 further Route(s) if this one refuses",
       "routes": [
         {
-          "alias": "claude-provider-e-model-1m-1",
-          "offering_id": "provider-e:model-1m-1",
+          "alias": "claude-provider-e-model-1m-15",
+          "offering_id": "provider-e:model-1m-15",
           "provider_id": "provider-e",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -798,13 +798,13 @@
           "output_usd_per_1m_tokens": 0,
           "context_tokens": 1000000,
           "max_output_tokens": 65536,
-          "wide_alias": "claude-provider-e-model-1m-1[1m]",
+          "wide_alias": "claude-provider-e-model-1m-15[1m]",
           "reason": null,
           "refills_at": null
         },
         {
-          "alias": "claude-provider-c-model-1m-1",
-          "offering_id": "provider-c:model-1m-1",
+          "alias": "claude-provider-c-model-1m-16",
+          "offering_id": "provider-c:model-1m-16",
           "provider_id": "provider-c",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -814,13 +814,13 @@
           "output_usd_per_1m_tokens": 0,
           "context_tokens": 1000000,
           "max_output_tokens": 128000,
-          "wide_alias": "claude-provider-c-model-1m-1[1m]",
+          "wide_alias": "claude-provider-c-model-1m-16[1m]",
           "reason": null,
           "refills_at": null
         },
         {
-          "alias": "claude-provider-f-model-1m-1",
-          "offering_id": "provider-f:model-1m-1",
+          "alias": "claude-provider-f-model-1m-17",
+          "offering_id": "provider-f:model-1m-17",
           "provider_id": "provider-f",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -857,8 +857,8 @@
       "why": "scores 46.8 on the requested axis; no marginal cost, drains a flat-rate window",
       "routes": [
         {
-          "alias": "claude-provider-a-model-500k-1",
-          "offering_id": "provider-a:model-500k-1",
+          "alias": "claude-provider-a-model-500k-7",
+          "offering_id": "provider-a:model-500k-7",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -897,8 +897,8 @@
       "why": "scores 43.4 on the requested axis; reachable free; 2 further Route(s) if this one refuses",
       "routes": [
         {
-          "alias": "claude-provider-e-model-500k-1",
-          "offering_id": "provider-e:model-500k-1",
+          "alias": "claude-provider-e-model-500k-8",
+          "offering_id": "provider-e:model-500k-8",
           "provider_id": "provider-e",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -913,8 +913,8 @@
           "refills_at": null
         },
         {
-          "alias": "claude-provider-f-model-500k-1",
-          "offering_id": "provider-f:model-500k-1",
+          "alias": "claude-provider-f-model-500k-9",
+          "offering_id": "provider-f:model-500k-9",
           "provider_id": "provider-f",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -929,8 +929,8 @@
           "refills_at": null
         },
         {
-          "alias": "claude-provider-g-model-500k-1",
-          "offering_id": "provider-g:model-500k-1",
+          "alias": "claude-provider-g-model-500k-10",
+          "offering_id": "provider-g:model-500k-10",
           "provider_id": "provider-g",
           "cost_basis": "unknown",
           "entitlement": "per_model",
@@ -969,8 +969,8 @@
       "why": "scores 39.3 on the requested axis; reachable free; 2 further Route(s) if this one refuses",
       "routes": [
         {
-          "alias": "claude-provider-e-model-500k-1",
-          "offering_id": "provider-e:model-500k-1",
+          "alias": "claude-provider-e-model-500k-11",
+          "offering_id": "provider-e:model-500k-11",
           "provider_id": "provider-e",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -985,8 +985,8 @@
           "refills_at": null
         },
         {
-          "alias": "claude-provider-f-model-500k-1",
-          "offering_id": "provider-f:model-500k-1",
+          "alias": "claude-provider-f-model-500k-12",
+          "offering_id": "provider-f:model-500k-12",
           "provider_id": "provider-f",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -1001,8 +1001,8 @@
           "refills_at": null
         },
         {
-          "alias": "claude-provider-g-model-500k-1",
-          "offering_id": "provider-g:model-500k-1",
+          "alias": "claude-provider-g-model-500k-13",
+          "offering_id": "provider-g:model-500k-13",
           "provider_id": "provider-g",
           "cost_basis": "unknown",
           "entitlement": "per_model",
@@ -1040,8 +1040,8 @@
       "why": "scores 37.7 on the requested axis; reachable free; 1 further Route(s) if this one refuses",
       "routes": [
         {
-          "alias": "claude-provider-e-model-500k-1",
-          "offering_id": "provider-e:model-500k-1",
+          "alias": "claude-provider-e-model-500k-14",
+          "offering_id": "provider-e:model-500k-14",
           "provider_id": "provider-e",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -1056,8 +1056,8 @@
           "refills_at": null
         },
         {
-          "alias": "claude-provider-f-model-500k-1",
-          "offering_id": "provider-f:model-500k-1",
+          "alias": "claude-provider-f-model-500k-15",
+          "offering_id": "provider-f:model-500k-15",
           "provider_id": "provider-f",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -1094,8 +1094,8 @@
       "why": "scores 36.5 on the requested axis; reachable free; 2 further Route(s) if this one refuses",
       "routes": [
         {
-          "alias": "claude-provider-e-model-500k-1",
-          "offering_id": "provider-e:model-500k-1",
+          "alias": "claude-provider-e-model-500k-16",
+          "offering_id": "provider-e:model-500k-16",
           "provider_id": "provider-e",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -1110,8 +1110,8 @@
           "refills_at": null
         },
         {
-          "alias": "claude-provider-f-model-500k-1",
-          "offering_id": "provider-f:model-500k-1",
+          "alias": "claude-provider-f-model-500k-17",
+          "offering_id": "provider-f:model-500k-17",
           "provider_id": "provider-f",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -1126,8 +1126,8 @@
           "refills_at": null
         },
         {
-          "alias": "claude-provider-c-model-500k-1",
-          "offering_id": "provider-c:model-500k-1",
+          "alias": "claude-provider-c-model-500k-18",
+          "offering_id": "provider-c:model-500k-18",
           "provider_id": "provider-c",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -1164,8 +1164,8 @@
       "why": "scores 34.7 on the requested axis; metered, so it bills per token",
       "routes": [
         {
-          "alias": "claude-provider-g-model-1m-1",
-          "offering_id": "provider-g:model-1m-1",
+          "alias": "claude-provider-g-model-1m-18",
+          "offering_id": "provider-g:model-1m-18",
           "provider_id": "provider-g",
           "cost_basis": "metered",
           "entitlement": "per_model",
@@ -1175,7 +1175,7 @@
           "output_usd_per_1m_tokens": 1.5,
           "context_tokens": 1048576,
           "max_output_tokens": 65536,
-          "wide_alias": "claude-provider-g-model-1m-1[1m]",
+          "wide_alias": "claude-provider-g-model-1m-18[1m]",
           "reason": null,
           "refills_at": null
         }
@@ -1202,8 +1202,8 @@
       "why": "scores 34.7 on the requested axis; metered, so it bills per token",
       "routes": [
         {
-          "alias": "claude-provider-g-model-1m-1",
-          "offering_id": "provider-g:model-1m-1",
+          "alias": "claude-provider-g-model-1m-19",
+          "offering_id": "provider-g:model-1m-19",
           "provider_id": "provider-g",
           "cost_basis": "metered",
           "entitlement": "per_model",
@@ -1213,7 +1213,7 @@
           "output_usd_per_1m_tokens": 1.5,
           "context_tokens": 1048576,
           "max_output_tokens": 65536,
-          "wide_alias": "claude-provider-g-model-1m-1[1m]",
+          "wide_alias": "claude-provider-g-model-1m-19[1m]",
           "reason": null,
           "refills_at": null
         }
@@ -1241,8 +1241,8 @@
       "why": "scores 30.4 on the requested axis; metered, so it bills per token",
       "routes": [
         {
-          "alias": "claude-provider-d-model-narrow-1",
-          "offering_id": "provider-d:model-narrow-1",
+          "alias": "claude-provider-d-model-narrow-4",
+          "offering_id": "provider-d:model-narrow-4",
           "provider_id": "provider-d",
           "cost_basis": "metered",
           "entitlement": "per_model",
@@ -1280,8 +1280,8 @@
       "why": "scores 20.7 on the requested axis; reachable free; 1 further Route(s) if this one refuses",
       "routes": [
         {
-          "alias": "claude-provider-f-model-narrow-1",
-          "offering_id": "provider-f:model-narrow-1",
+          "alias": "claude-provider-f-model-narrow-5",
+          "offering_id": "provider-f:model-narrow-5",
           "provider_id": "provider-f",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -1296,8 +1296,8 @@
           "refills_at": null
         },
         {
-          "alias": "claude-provider-d-model-narrow-1",
-          "offering_id": "provider-d:model-narrow-1",
+          "alias": "claude-provider-d-model-narrow-6",
+          "offering_id": "provider-d:model-narrow-6",
           "provider_id": "provider-d",
           "cost_basis": "metered",
           "entitlement": "per_model",
@@ -1312,8 +1312,8 @@
           "refills_at": null
         },
         {
-          "alias": "claude-provider-e-model-narrow-1",
-          "offering_id": "provider-e:model-narrow-1",
+          "alias": "claude-provider-e-model-narrow-7",
+          "offering_id": "provider-e:model-narrow-7",
           "provider_id": "provider-e",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -1344,8 +1344,8 @@
       "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
       "routes": [
         {
-          "alias": "claude-provider-h-model-500k-1",
-          "offering_id": "provider-h:model-500k-1",
+          "alias": "claude-provider-h-model-500k-19",
+          "offering_id": "provider-h:model-500k-19",
           "provider_id": "provider-h",
           "cost_basis": "unknown",
           "entitlement": "declared",
@@ -1376,8 +1376,8 @@
       "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
       "routes": [
         {
-          "alias": "claude-provider-h-model-500k-1",
-          "offering_id": "provider-h:model-500k-1",
+          "alias": "claude-provider-h-model-500k-20",
+          "offering_id": "provider-h:model-500k-20",
           "provider_id": "provider-h",
           "cost_basis": "unknown",
           "entitlement": "declared",
@@ -1408,8 +1408,8 @@
       "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
       "routes": [
         {
-          "alias": "claude-provider-h-model-500k-1",
-          "offering_id": "provider-h:model-500k-1",
+          "alias": "claude-provider-h-model-500k-21",
+          "offering_id": "provider-h:model-500k-21",
           "provider_id": "provider-h",
           "cost_basis": "unknown",
           "entitlement": "declared",
@@ -1440,8 +1440,8 @@
       "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
       "routes": [
         {
-          "alias": "claude-provider-h-model-500k-1",
-          "offering_id": "provider-h:model-500k-1",
+          "alias": "claude-provider-h-model-500k-22",
+          "offering_id": "provider-h:model-500k-22",
           "provider_id": "provider-h",
           "cost_basis": "unknown",
           "entitlement": "declared",
@@ -1472,8 +1472,8 @@
       "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
       "routes": [
         {
-          "alias": "claude-provider-h-model-500k-1",
-          "offering_id": "provider-h:model-500k-1",
+          "alias": "claude-provider-h-model-500k-23",
+          "offering_id": "provider-h:model-500k-23",
           "provider_id": "provider-h",
           "cost_basis": "unknown",
           "entitlement": "declared",
@@ -1504,8 +1504,8 @@
       "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
       "routes": [
         {
-          "alias": "claude-provider-h-model-500k-1",
-          "offering_id": "provider-h:model-500k-1",
+          "alias": "claude-provider-h-model-500k-24",
+          "offering_id": "provider-h:model-500k-24",
           "provider_id": "provider-h",
           "cost_basis": "unknown",
           "entitlement": "declared",
@@ -1536,8 +1536,8 @@
       "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
       "routes": [
         {
-          "alias": "claude-provider-h-model-500k-1",
-          "offering_id": "provider-h:model-500k-1",
+          "alias": "claude-provider-h-model-500k-25",
+          "offering_id": "provider-h:model-500k-25",
           "provider_id": "provider-h",
           "cost_basis": "unknown",
           "entitlement": "declared",
@@ -1568,8 +1568,8 @@
       "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
       "routes": [
         {
-          "alias": "claude-provider-h-model-500k-1",
-          "offering_id": "provider-h:model-500k-1",
+          "alias": "claude-provider-h-model-500k-26",
+          "offering_id": "provider-h:model-500k-26",
           "provider_id": "provider-h",
           "cost_basis": "unknown",
           "entitlement": "declared",
@@ -1600,8 +1600,8 @@
       "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
       "routes": [
         {
-          "alias": "claude-provider-h-model-500k-1",
-          "offering_id": "provider-h:model-500k-1",
+          "alias": "claude-provider-h-model-500k-27",
+          "offering_id": "provider-h:model-500k-27",
           "provider_id": "provider-h",
           "cost_basis": "unknown",
           "entitlement": "declared",
@@ -1632,8 +1632,8 @@
       "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
       "routes": [
         {
-          "alias": "claude-provider-h-model-500k-1",
-          "offering_id": "provider-h:model-500k-1",
+          "alias": "claude-provider-h-model-500k-28",
+          "offering_id": "provider-h:model-500k-28",
           "provider_id": "provider-h",
           "cost_basis": "unknown",
           "entitlement": "declared",
@@ -1664,8 +1664,8 @@
       "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
       "routes": [
         {
-          "alias": "claude-provider-h-model-500k-1",
-          "offering_id": "provider-h:model-500k-1",
+          "alias": "claude-provider-h-model-500k-29",
+          "offering_id": "provider-h:model-500k-29",
           "provider_id": "provider-h",
           "cost_basis": "unknown",
           "entitlement": "declared",
@@ -1696,8 +1696,8 @@
       "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
       "routes": [
         {
-          "alias": "claude-provider-h-model-500k-1",
-          "offering_id": "provider-h:model-500k-1",
+          "alias": "claude-provider-h-model-500k-30",
+          "offering_id": "provider-h:model-500k-30",
           "provider_id": "provider-h",
           "cost_basis": "unknown",
           "entitlement": "declared",
@@ -1736,8 +1736,8 @@
       "why": "declared by the operator, so the Feed does not score it; rank it yourself; billed to the calling client's own credential; capabilities stated by the operator, not the Feed",
       "routes": [
         {
-          "alias": "claude-provider-h-model-1m-1",
-          "offering_id": "provider-h:model-1m-1",
+          "alias": "claude-provider-h-model-1m-20",
+          "offering_id": "provider-h:model-1m-20",
           "provider_id": "provider-h",
           "cost_basis": "passthrough",
           "entitlement": "declared",
@@ -1747,7 +1747,7 @@
           "output_usd_per_1m_tokens": null,
           "context_tokens": 1000000,
           "max_output_tokens": 128000,
-          "wide_alias": "claude-provider-h-model-1m-1[1m]",
+          "wide_alias": "claude-provider-h-model-1m-20[1m]",
           "reason": null,
           "refills_at": null
         }
@@ -1776,8 +1776,8 @@
       "why": "declared by the operator, so the Feed does not score it; rank it yourself; billed to the calling client's own credential; capabilities stated by the operator, not the Feed",
       "routes": [
         {
-          "alias": "claude-provider-h-model-narrow-1",
-          "offering_id": "provider-h:model-narrow-1",
+          "alias": "claude-provider-h-model-narrow-8",
+          "offering_id": "provider-h:model-narrow-8",
           "provider_id": "provider-h",
           "cost_basis": "passthrough",
           "entitlement": "declared",
@@ -1816,8 +1816,8 @@
       "why": "declared by the operator, so the Feed does not score it; rank it yourself; billed to the calling client's own credential; capabilities stated by the operator, not the Feed",
       "routes": [
         {
-          "alias": "claude-provider-h-model-1m-1",
-          "offering_id": "provider-h:model-1m-1",
+          "alias": "claude-provider-h-model-1m-21",
+          "offering_id": "provider-h:model-1m-21",
           "provider_id": "provider-h",
           "cost_basis": "passthrough",
           "entitlement": "declared",
@@ -1827,7 +1827,7 @@
           "output_usd_per_1m_tokens": null,
           "context_tokens": 1000000,
           "max_output_tokens": 128000,
-          "wide_alias": "claude-provider-h-model-1m-1[1m]",
+          "wide_alias": "claude-provider-h-model-1m-21[1m]",
           "reason": null,
           "refills_at": null
         }
@@ -1856,8 +1856,8 @@
       "why": "declared by the operator, so the Feed does not score it; rank it yourself; billed to the calling client's own credential; capabilities stated by the operator, not the Feed",
       "routes": [
         {
-          "alias": "claude-provider-h-model-1m-1",
-          "offering_id": "provider-h:model-1m-1",
+          "alias": "claude-provider-h-model-1m-22",
+          "offering_id": "provider-h:model-1m-22",
           "provider_id": "provider-h",
           "cost_basis": "passthrough",
           "entitlement": "declared",
@@ -1867,7 +1867,7 @@
           "output_usd_per_1m_tokens": null,
           "context_tokens": 1000000,
           "max_output_tokens": 128000,
-          "wide_alias": "claude-provider-h-model-1m-1[1m]",
+          "wide_alias": "claude-provider-h-model-1m-22[1m]",
           "reason": null,
           "refills_at": null
         }
@@ -1893,8 +1893,8 @@
       "why": "carries no score on the requested axis; no marginal cost, drains a flat-rate window",
       "routes": [
         {
-          "alias": "claude-provider-a-model-500k-1",
-          "offering_id": "provider-a:model-500k-1",
+          "alias": "claude-provider-a-model-500k-31",
+          "offering_id": "provider-a:model-500k-31",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -1932,8 +1932,8 @@
       "why": "carries no score on the requested axis; reachable free",
       "routes": [
         {
-          "alias": "claude-provider-f-model-narrow-1",
-          "offering_id": "provider-f:model-narrow-1",
+          "alias": "claude-provider-f-model-narrow-9",
+          "offering_id": "provider-f:model-narrow-9",
           "provider_id": "provider-f",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -1970,8 +1970,8 @@
       "why": "carries no score on the requested axis; reachable free; 1 further Route(s) if this one refuses",
       "routes": [
         {
-          "alias": "claude-provider-e-model-500k-1",
-          "offering_id": "provider-e:model-500k-1",
+          "alias": "claude-provider-e-model-500k-32",
+          "offering_id": "provider-e:model-500k-32",
           "provider_id": "provider-e",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -1986,8 +1986,8 @@
           "refills_at": null
         },
         {
-          "alias": "claude-provider-f-model-500k-1",
-          "offering_id": "provider-f:model-500k-1",
+          "alias": "claude-provider-f-model-500k-33",
+          "offering_id": "provider-f:model-500k-33",
           "provider_id": "provider-f",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -2024,8 +2024,8 @@
       "why": "carries no score on the requested axis; reachable free",
       "routes": [
         {
-          "alias": "claude-provider-c-model-500k-1",
-          "offering_id": "provider-c:model-500k-1",
+          "alias": "claude-provider-c-model-500k-34",
+          "offering_id": "provider-c:model-500k-34",
           "provider_id": "provider-c",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -2040,8 +2040,8 @@
           "refills_at": null
         },
         {
-          "alias": "claude-provider-e-model-500k-1",
-          "offering_id": "provider-e:model-500k-1",
+          "alias": "claude-provider-e-model-500k-35",
+          "offering_id": "provider-e:model-500k-35",
           "provider_id": "provider-e",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -2056,8 +2056,8 @@
           "refills_at": null
         },
         {
-          "alias": "claude-provider-f-model-500k-1",
-          "offering_id": "provider-f:model-500k-1",
+          "alias": "claude-provider-f-model-500k-36",
+          "offering_id": "provider-f:model-500k-36",
           "provider_id": "provider-f",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -2094,8 +2094,8 @@
       "why": "carries no score on the requested axis; reachable free; 1 further Route(s) if this one refuses",
       "routes": [
         {
-          "alias": "claude-provider-e-model-500k-1",
-          "offering_id": "provider-e:model-500k-1",
+          "alias": "claude-provider-e-model-500k-37",
+          "offering_id": "provider-e:model-500k-37",
           "provider_id": "provider-e",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -2110,8 +2110,8 @@
           "refills_at": null
         },
         {
-          "alias": "claude-provider-f-model-500k-1",
-          "offering_id": "provider-f:model-500k-1",
+          "alias": "claude-provider-f-model-500k-38",
+          "offering_id": "provider-f:model-500k-38",
           "provider_id": "provider-f",
           "cost_basis": "free",
           "entitlement": "per_model",
@@ -2148,8 +2148,8 @@
       "why": "carries no score on the requested axis; no marginal cost, drains a flat-rate window",
       "routes": [
         {
-          "alias": "claude-provider-a-model-500k-1",
-          "offering_id": "provider-a:model-500k-1",
+          "alias": "claude-provider-a-model-500k-39",
+          "offering_id": "provider-a:model-500k-39",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -2186,8 +2186,8 @@
       "why": "no Route answers right now; every Route is excluded",
       "routes": [
         {
-          "alias": "claude-provider-g-model-1m-1",
-          "offering_id": "provider-g:model-1m-1",
+          "alias": "claude-provider-g-model-1m-23",
+          "offering_id": "provider-g:model-1m-23",
           "provider_id": "provider-g",
           "cost_basis": "metered",
           "entitlement": "per_model",
@@ -2224,8 +2224,8 @@
       "why": "no Route answers right now; every Route is excluded",
       "routes": [
         {
-          "alias": "claude-provider-g-model-1m-1",
-          "offering_id": "provider-g:model-1m-1",
+          "alias": "claude-provider-g-model-1m-24",
+          "offering_id": "provider-g:model-1m-24",
           "provider_id": "provider-g",
           "cost_basis": "metered",
           "entitlement": "per_model",
@@ -2262,8 +2262,8 @@
       "why": "no Route answers right now; every Route is excluded",
       "routes": [
         {
-          "alias": "claude-provider-b-model-1m-1",
-          "offering_id": "provider-b:model-1m-1",
+          "alias": "claude-provider-b-model-1m-25",
+          "offering_id": "provider-b:model-1m-25",
           "provider_id": "provider-b",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -2300,8 +2300,8 @@
       "why": "no Route answers right now; every Route is excluded",
       "routes": [
         {
-          "alias": "claude-provider-b-model-1m-1",
-          "offering_id": "provider-b:model-1m-1",
+          "alias": "claude-provider-b-model-1m-26",
+          "offering_id": "provider-b:model-1m-26",
           "provider_id": "provider-b",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",
@@ -2337,8 +2337,8 @@
       "why": "no Route answers right now; every Route is excluded",
       "routes": [
         {
-          "alias": "claude-provider-a-model-500k-1",
-          "offering_id": "provider-a:model-500k-1",
+          "alias": "claude-provider-a-model-500k-40",
+          "offering_id": "provider-a:model-500k-40",
           "provider_id": "provider-a",
           "cost_basis": "flat_rate",
           "entitlement": "per_model",

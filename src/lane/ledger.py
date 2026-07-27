@@ -18,11 +18,14 @@ nothing else.
 
 from __future__ import annotations
 
+import fcntl
 import json
+import os
 import statistics
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Iterator
 
 from lane import runs
 from lane.config import state_home
@@ -103,10 +106,53 @@ def load_ledger(state_root: Path | None = None) -> dict[str, LedgerEntry]:
 def _write_ledger(
     entries: dict[str, LedgerEntry], state_root: Path | None = None
 ) -> None:
+    """Replace the ledger in one atomic step.
+
+    Warning: never write this file in place. A Dispatch that dies part way
+    through would leave a truncated ledger, and every other Run reads it.
+    """
     path = ledger_path(state_root)
     path.parent.mkdir(parents=True, exist_ok=True)
     body = {run_id: entry.as_dict() for run_id, entry in entries.items()}
-    path.write_text(json.dumps(body, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    text = json.dumps(body, indent=2, sort_keys=True) + "\n"
+    temporary = path.with_name(f"{path.name}.new.{os.getpid()}")
+    temporary.write_text(text, encoding="utf-8")
+    os.replace(temporary, path)
+
+
+@contextmanager
+def _locked(state_root: Path | None = None) -> Iterator[None]:
+    """Hold an exclusive lock over the ledger.
+
+    Warning: a read, a change and a write must happen under one lock.
+    Several Lanes run at once by design, so two unlocked updates would lose
+    one another. The lock is advisory and holds only between processes that
+    take it, which is every writer here.
+    """
+    path = ledger_path(state_root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = path.with_suffix(".lock")
+    handle = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+    finally:
+        os.close(handle)
+
+
+def _update(
+    change: Callable[[dict[str, LedgerEntry]], LedgerEntry],
+    state_root: Path | None = None,
+) -> LedgerEntry:
+    """Read, change and write the ledger under one lock."""
+    with _locked(state_root):
+        entries = load_ledger(state_root)
+        updated = change(entries)
+        _write_ledger(entries, state_root)
+        return updated
 
 
 def record_run(
@@ -121,20 +167,21 @@ def record_run(
     A repeated call for the same `run_id` overwrites the earlier row and
     keeps any cost already recorded against it.
     """
-    entries = load_ledger(state_root)
-    existing = entries.get(run.run_id)
-    cost_usd = existing.cost_usd if existing is not None else 0.0
-    entry = LedgerEntry(
-        run_id=run.run_id,
-        cwd=str(run.cwd),
-        pid=pid,
-        state=state,
-        role=run.role,
-        cost_usd=cost_usd,
-    )
-    entries[run.run_id] = entry
-    _write_ledger(entries, state_root)
-    return entry
+    def change(entries: dict[str, LedgerEntry]) -> LedgerEntry:
+        existing = entries.get(run.run_id)
+        cost_usd = existing.cost_usd if existing is not None else 0.0
+        entry = LedgerEntry(
+            run_id=run.run_id,
+            cwd=str(run.cwd),
+            pid=pid,
+            state=state,
+            role=run.role,
+            cost_usd=cost_usd,
+        )
+        entries[run.run_id] = entry
+        return entry
+
+    return _update(change, state_root)
 
 
 def record_attempt_cost(
@@ -145,15 +192,18 @@ def record_attempt_cost(
     Raise `KeyError` when no ledger entry exists yet for `run_id`. Call
     `record_run` first.
     """
-    entries = load_ledger(state_root)
-    try:
-        current = entries[run_id]
-    except KeyError:
-        raise KeyError(f"no ledger entry recorded for run id {run_id!r}") from None
-    updated = replace(current, cost_usd=current.cost_usd + cost_usd)
-    entries[run_id] = updated
-    _write_ledger(entries, state_root)
-    return updated
+    def change(entries: dict[str, LedgerEntry]) -> LedgerEntry:
+        try:
+            current = entries[run_id]
+        except KeyError:
+            raise KeyError(
+                f"no ledger entry recorded for run id {run_id!r}"
+            ) from None
+        updated = replace(current, cost_usd=current.cost_usd + cost_usd)
+        entries[run_id] = updated
+        return updated
+
+    return _update(change, state_root)
 
 
 def lanes_in_flight(host: Host, *, state_root: Path | None = None) -> int:
@@ -183,23 +233,24 @@ def mark_abandoned(
     a Run is not running, then checks for `result.json` to tell an
     abandoned Run apart from one that finished cleanly.
     """
-    entries = load_ledger(state_root)
     root = runs.runs_root(state_root)
     marked: list[str] = []
-    for run_id, entry in entries.items():
-        if entry.state == STATE_ABANDONED:
-            continue
-        run_dir = root / run_id
-        if not run_dir.exists():
-            continue
-        if runs.is_in_flight(run_dir, host):
-            continue
-        if (run_dir / runs.RESULT_FILE).exists():
-            continue
-        entries[run_id] = replace(entry, state=STATE_ABANDONED)
-        marked.append(run_id)
-    if marked:
-        _write_ledger(entries, state_root)
+    with _locked(state_root):
+        entries = load_ledger(state_root)
+        for run_id, entry in entries.items():
+            if entry.state == STATE_ABANDONED:
+                continue
+            run_dir = root / run_id
+            if not run_dir.exists():
+                continue
+            if runs.is_in_flight(run_dir, host):
+                continue
+            if (run_dir / runs.RESULT_FILE).exists():
+                continue
+            entries[run_id] = replace(entry, state=STATE_ABANDONED)
+            marked.append(run_id)
+        if marked:
+            _write_ledger(entries, state_root)
     return marked
 
 

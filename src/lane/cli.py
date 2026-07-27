@@ -11,7 +11,7 @@ import dataclasses
 import json
 import sys
 from pathlib import Path
-from typing import Sequence
+from typing import Sequence, TextIO
 
 from lane import config
 from lane.host import Host, RealHost
@@ -78,11 +78,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("roles", help="print the Role Map")
 
+    supervise = sub.add_parser(
+        "supervise",
+        help="run the walk for a detached Dispatch; started by lane itself",
+    )
+    supervise.add_argument("run_id")
+
     return parser
 
 
-def _print(payload: object, *, fmt: str, stream: object = None) -> None:
-    out = stream or sys.stdout
+def _print(payload: object, *, fmt: str, stream: TextIO | None = None) -> None:
+    out = stream if stream is not None else sys.stdout
     if fmt == "json":
         print(json.dumps(payload, indent=2, default=str), file=out)
         return
@@ -128,6 +134,11 @@ def _run(
         from lane.dispatch import run_dispatch
 
         return run_dispatch(args, host, role)
+
+    if args.command == "supervise":
+        from lane.dispatch import supervise
+
+        return supervise(args.run_id, host)
 
     if args.command in {"status", "result"}:
         from lane.report import report_run

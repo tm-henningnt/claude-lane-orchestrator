@@ -29,9 +29,13 @@ def test_fixture_document_yields_the_expected_ordered_routes(
     assert aliases[:3] == [
         "claude-provider-a-model-1m-1",
         "claude-provider-a-model-500k-1",
-        "claude-provider-a-model-1m-1",
+        "claude-provider-a-model-1m-2",
     ]
     assert len(answer.routes) == 62
+    assert len(set(aliases)) == len(aliases), (
+        "every Alias must be distinct. A fixture with repeated Aliases hides"
+        " an ordering fault in the failover walk."
+    )
 
 
 def test_uncallable_or_unavailable_routes_are_dropped() -> None:

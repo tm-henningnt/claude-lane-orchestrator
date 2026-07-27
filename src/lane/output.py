@@ -209,7 +209,7 @@ def write_result(run: Run, document: dict[str, Any]) -> None:
 
 
 def _attempt_record_from_dict(body: dict[str, Any]) -> AttemptRecord:
-    """Build one `AttemptRecord` from a parsed `attempt-NN.json` body."""
+    """Build one `AttemptRecord` from a parsed `attempt-NN.record.json` body."""
     raw_outcome = body.get("outcome", {})
     outcome = Outcome(
         klass=raw_outcome.get("klass", "launch_failed"),
@@ -234,7 +234,7 @@ def _attempt_record_from_dict(body: dict[str, Any]) -> AttemptRecord:
 
 
 def load_attempt_records(run: Run) -> list[AttemptRecord]:
-    """Read every `attempt-NN.json` file for a Run, in Attempt order.
+    """Read every `attempt-NN.record.json` file for a Run, in Attempt order.
 
     Stop at the first missing or unreadable file. A Run still in flight
     can have a half-written Attempt file; report what parsed instead of
@@ -243,7 +243,7 @@ def load_attempt_records(run: Run) -> list[AttemptRecord]:
     records: list[AttemptRecord] = []
     n = 1
     while True:
-        path = run.attempt_json_path(n)
+        path = run.attempt_record_path(n)
         if not path.exists():
             break
         try:

@@ -31,9 +31,36 @@ _RESERVED_ENTRIES = {"latest-by-cwd"}
 
 def _print(document: object, *, fmt: str) -> None:
     if fmt == "json":
-        print(json.dumps(document, indent=2, sort_keys=True, default=str))
+        print(_render_json(document))
         return
     print(_format_text(document))
+
+
+def render(document: object, fmt: str) -> str:
+    """Render a document for the caller. JSON is the default, for an agent."""
+    if fmt == "text":
+        return _format_text(document)
+    return _render_json(document)
+
+
+def _render_json(document: object) -> str:
+    """Render one JSON object with one line per top-level key.
+
+    A nested value (the Attempt list, the `paths` block) renders compact
+    on that one line. This keeps a failed Dispatch's document short: a
+    reader counts a handful of lines, not one line per Attempt field,
+    while every byte of the document stays valid, parseable JSON.
+    """
+    if not isinstance(document, dict):
+        return json.dumps(document, indent=2, sort_keys=True, default=str)
+    keys = list(document.keys())
+    lines = ["{"]
+    for index, key in enumerate(keys):
+        rendered = json.dumps(document[key], separators=(", ", ": "), default=str)
+        comma = "," if index < len(keys) - 1 else ""
+        lines.append(f"  {json.dumps(key)}: {rendered}{comma}")
+    lines.append("}")
+    return "\n".join(lines)
 
 
 def _format_text(document: object) -> str:

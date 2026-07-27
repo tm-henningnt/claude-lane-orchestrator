@@ -20,6 +20,15 @@ from pathlib import Path
 from typing import Protocol
 
 
+def _as_text(value: str | bytes | None) -> str:
+    """Read captured output as text, whatever form it arrives in."""
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value
+
+
 @dataclass(frozen=True)
 class Captured:
     """The result of running a command to completion."""
@@ -100,7 +109,8 @@ class RealHost:
         except FileNotFoundError as exc:
             return Captured(127, "", str(exc))
         except subprocess.TimeoutExpired as exc:
-            return Captured(124, exc.stdout or "", exc.stderr or "timed out")
+            # A timeout can carry bytes even in text mode. Decode either form.
+            return Captured(124, _as_text(exc.stdout), _as_text(exc.stderr) or "timed out")
         return Captured(done.returncode, done.stdout, done.stderr)
 
     def spawn_detached(

@@ -1,0 +1,323 @@
+"""One Dispatch, from a Role and a Briefing to evidence.
+
+This module joins Selection, the launcher, classification, the Artifact and
+the failover walk. It owns the order those run in, and nothing else.
+
+Warning: Selection runs again for every Attempt. A later Route can be
+narrower than an earlier one, so an Attempt that reused the first Route's
+Alias or environment would break the width guarantee ADR 0005 records.
+
+A detached Dispatch does not do the work in this process. It spawns a
+supervisor, which runs this same walk and writes the result. So the walk is
+one code path, whether the caller waits or not.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from lane import artifact, classify, failover, ledger, output, runs, selection
+from lane.config import Profile, Role, load_profiles, resolve_profile
+from lane.host import Host
+from lane.launch import launch_and_wait
+
+EXIT_OK = 0
+EXIT_CONFIG = 3
+
+# The subcommand a detached Dispatch runs in its own process.
+SUPERVISE_COMMAND = "supervise"
+
+
+@dataclass(frozen=True)
+class DispatchOptions:
+    """Everything the walk needs, recorded so a supervisor can reread it."""
+
+    accept: str | None
+    permission_mode: str
+    max_attempts: int
+    accept_timeout: float
+    axis: str | None
+    needs_width: bool | None
+    min_context: int | None
+    prefer: str | None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "accept": self.accept,
+            "permission_mode": self.permission_mode,
+            "max_attempts": self.max_attempts,
+            "accept_timeout": self.accept_timeout,
+            "axis": self.axis,
+            "needs_width": self.needs_width,
+            "min_context": self.min_context,
+            "prefer": self.prefer,
+        }
+
+    @classmethod
+    def from_dict(cls, body: dict[str, Any]) -> DispatchOptions:
+        return cls(
+            accept=body.get("accept"),
+            permission_mode=str(body.get("permission_mode", "bypassPermissions")),
+            max_attempts=int(body.get("max_attempts", 3)),
+            accept_timeout=float(body.get("accept_timeout", 900.0)),
+            axis=body.get("axis"),
+            needs_width=body.get("needs_width"),
+            min_context=body.get("min_context"),
+            prefer=body.get("prefer"),
+        )
+
+
+def read_briefing(source: str) -> str:
+    """Read the Briefing from a file, or from stdin when the source is `-`."""
+    if source == "-":
+        return sys.stdin.read()
+    return Path(source).read_text(encoding="utf-8")
+
+
+def _apply_overrides(role: Role, options: DispatchOptions) -> Role:
+    """Let a per-Dispatch flag beat the Role Map."""
+    return role.overridden(
+        axis=options.axis,
+        needs_width=options.needs_width,
+        min_context=options.min_context,
+        prefer=options.prefer,
+    )
+
+
+def _write_attempt_record(
+    run: runs.Run,
+    number: int,
+    candidate: selection.Candidate,
+    outcome: classify.Outcome,
+    artifact_empty: bool,
+) -> None:
+    """Record this tool's own view of one Attempt."""
+    body = {
+        "n": number,
+        "alias": candidate.alias,
+        "context_tokens": candidate.route.context_tokens,
+        "compaction": "off" if candidate.env else "on",
+        "artifact_empty": artifact_empty,
+        "outcome": {
+            "klass": outcome.klass,
+            "detail": outcome.detail,
+            "context_window_seen": outcome.context_window_seen,
+            "cost_usd": outcome.cost_usd,
+            "num_turns": outcome.num_turns,
+            "alias_reported": outcome.alias_reported,
+            "permission_denials": list(outcome.permission_denials),
+            "is_error": outcome.is_error,
+            "session_id": outcome.session_id,
+            "width_shortfall": outcome.width_shortfall,
+        },
+    }
+    run.attempt_record_path(number).write_text(
+        json.dumps(body, indent=2) + "\n", encoding="utf-8"
+    )
+
+
+def execute_walk(
+    host: Host,
+    run: runs.Run,
+    role: Role,
+    profile: Profile,
+    options: DispatchOptions,
+    baseline: runs.Baseline,
+    briefing: str,
+) -> dict[str, Any]:
+    """Run the Attempts, then judge the Artifact. Return the result document."""
+    attempts: list[output.AttemptRecord] = []
+    advice_extra: list[str] = []
+    index = 0
+    number = 0
+    summary = artifact.EMPTY_SUMMARY
+    accept_record: artifact.AcceptRecord | None = None
+    candidates: list[selection.Candidate] = []
+
+    while True:
+        number += 1
+        # Selection runs again here on purpose. A later Route can differ in
+        # width, so every Attempt derives its own Alias and environment.
+        candidates = selection.select_for_role(host, role)
+        candidate = selection.candidate_at(candidates, index)
+
+        launch, captured = launch_and_wait(
+            host,
+            run=run,
+            attempt=number,
+            profile=profile,
+            candidate=candidate,
+            permission_mode=options.permission_mode,
+            briefing=briefing,
+            accept_cmd=options.accept,
+        )
+        if launch.dropped_lone_override:
+            advice_extra.append(
+                "a Profile set the context override with no partner;"
+                " it was dropped and gave no extra width"
+            )
+
+        claimed = candidate.window or 0
+        outcome = classify.classify(captured.stdout, claimed_context_window=claimed)
+        summary = artifact.capture_artifact(host, run, baseline)
+        _write_attempt_record(run, number, candidate, outcome, summary.empty)
+        ledger.record_attempt_cost(run.run_id, outcome.cost_usd or 0.0)
+
+        if outcome.width_shortfall:
+            advice_extra.append(
+                f"attempt {number} budgeted"
+                f" {outcome.context_window_seen} of a claimed {claimed}"
+            )
+
+        decision = failover.decide(
+            outcome_class=outcome.klass,
+            artifact_empty=summary.empty,
+            candidates=candidates,
+            current_index=index,
+            attempts_made=number,
+            max_attempts=options.max_attempts,
+        )
+        attempts.append(
+            output.AttemptRecord(
+                n=number,
+                alias=candidate.alias,
+                context_tokens=candidate.route.context_tokens,
+                compaction="off" if candidate.env else "on",
+                outcome=outcome,
+                artifact_empty=summary.empty,
+            )
+        )
+        if not decision.advance or decision.next_index is None:
+            advice_extra.append(f"attempt {number} stopped: {decision.reason}")
+            break
+        index = decision.next_index
+
+    if options.accept is not None:
+        accept_record = artifact.run_acceptance(
+            host,
+            run,
+            options.accept.split(),
+            timeout=options.accept_timeout,
+        )
+
+    advice = ledger.build_advice(host) + advice_extra
+    document = output.build_result(
+        run,
+        attempts,
+        summary,
+        accept_record,
+        failover.routes_untried(candidates, number),
+        advice,
+    )
+    output.write_result(run, document)
+    return document
+
+
+def _spawn_supervisor(host: Host, run: runs.Run) -> int:
+    """Start the process that runs the walk for a detached Dispatch."""
+    cmd = [sys.executable, "-m", "lane.cli", SUPERVISE_COMMAND, run.run_id]
+    return host.spawn_detached(
+        cmd,
+        env=dict(_supervisor_env()),
+        cwd=run.cwd,
+        stdin="",
+        stdout_path=run.directory / "supervisor.log",
+        stderr_path=run.directory / "supervisor.err",
+    )
+
+
+def _supervisor_env() -> dict[str, str]:
+    import os
+
+    return dict(os.environ)
+
+
+def run_dispatch(args: argparse.Namespace, host: Host, role: Role) -> int:
+    """Create the Run, then either walk it here or hand it to a supervisor."""
+    profile = resolve_profile(load_profiles(args.profiles), args.profile)
+    briefing = read_briefing(args.brief)
+    options = DispatchOptions(
+        accept=args.accept,
+        permission_mode=args.permission_mode,
+        max_attempts=args.max_attempts,
+        accept_timeout=args.accept_timeout,
+        axis=args.axis,
+        needs_width=args.needs_width,
+        min_context=args.min_context,
+        prefer=args.prefer,
+    )
+    role = _apply_overrides(role, options)
+
+    run = runs.create_run(
+        host,
+        role=role.name,
+        cwd=args.cwd,
+        profile=profile.name,
+        briefing=briefing,
+        options=options.as_dict(),
+        allow_shared_cwd=args.allow_shared_cwd,
+    )
+    ledger.record_run(run, pid=None)
+    baseline = _load_baseline(run)
+
+    if args.wait:
+        document = execute_walk(
+            host, run, role, profile, options, baseline, briefing
+        )
+    else:
+        pid = _spawn_supervisor(host, run)
+        _record_pid(run, pid)
+        ledger.record_run(run, pid=pid)
+        document = output.build_partial_result(
+            run, [], ledger.build_advice(host), running=True
+        )
+
+    _emit(document, args.format)
+    return EXIT_OK
+
+
+def _load_baseline(run: runs.Run) -> runs.Baseline:
+    body = json.loads(run.baseline_path.read_text(encoding="utf-8"))
+    return runs.Baseline(
+        is_repo=bool(body.get("is_repo")),
+        head=body.get("head"),
+        dirty=tuple(body.get("dirty") or ()),
+    )
+
+
+def _record_pid(run: runs.Run, pid: int) -> None:
+    body = json.loads(run.meta_path.read_text(encoding="utf-8"))
+    body["pid"] = pid
+    run.meta_path.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
+
+
+def _emit(document: dict[str, Any], fmt: str) -> None:
+    from lane.report import render
+
+    print(render(document, fmt))
+
+
+def supervise(run_id: str, host: Host) -> int:
+    """Run the walk for a Dispatch that was detached.
+
+    The Run directory already holds the Role, the options and the Briefing,
+    so this process needs only the run id.
+    """
+    run = runs.load_run(run_id)
+    meta = json.loads(run.meta_path.read_text(encoding="utf-8"))
+    options = DispatchOptions.from_dict(meta.get("options") or {})
+
+    from lane.config import load_roles, resolve_role
+
+    role = _apply_overrides(resolve_role(load_roles(None), run.role), options)
+    profile = resolve_profile(load_profiles(None), run.profile)
+    briefing = run.briefing_path.read_text(encoding="utf-8")
+    execute_walk(
+        host, run, role, profile, options, _load_baseline(run), briefing
+    )
+    return EXIT_OK
