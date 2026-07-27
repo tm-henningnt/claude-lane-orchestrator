@@ -1,0 +1,95 @@
+{
+  "schema_version": "99",
+  "axis": "coding",
+  "prefer": null,
+  "derived_at": "2026-07-27T14:05:16.898991+00:00",
+  "feed_generated_at": "2026-07-26T19:06:11.481Z",
+  "warnings": [],
+  "client_advisory": {
+    "note": "An Alias listed here is callable by exact id even when it is absent from a model list your client cached earlier. The proxy resolves a call by Alias, not by what your client last fetched. An Alias in removed_last_run is no longer served: read its reason and refills_at rather than retrying it.",
+    "added_last_run": [
+      "claude-provider-a-model-1m-1[1m]"
+    ],
+    "removed_last_run": []
+  },
+  "rows": [
+    {
+      "canonical_model_id": "vendor-a/model-1",
+      "display_name": "Model 1",
+      "score": 76.2,
+      "scores": {
+        "coding": 76.2,
+        "reasoning": 57.1,
+        "agentic": 50.1,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 76.2 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-1m-1",
+          "offering_id": "provider-a:model-1m-1",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 3,
+          "output_usd_per_1m_tokens": 15,
+          "context_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "wide_alias": "claude-provider-a-model-1m-1[1m]",
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-b/model-2",
+      "display_name": "Model 2",
+      "score": 72.4,
+      "scores": {
+        "coding": 72.4,
+        "reasoning": 53.8,
+        "agentic": 45.7,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 72.4 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-500k-1",
+          "offering_id": "provider-a:model-500k-1",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 2,
+          "output_usd_per_1m_tokens": 6,
+          "context_tokens": 500000,
+          "max_output_tokens": 500000,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    }
+  ]
+}

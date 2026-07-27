@@ -1,0 +1,16 @@
+# The Profile registry.
+#
+# A Profile is the authenticated environment a Lane runs in. `lane` only
+# uses one; it never creates one. Authentication is not portable, so a
+# copied configuration directory reports `Not logged in`. Create a Profile
+# once by hand, then authenticate it once. See the README.
+#
+# Every Lane goes through the proxy. See ADR 0003. So one entry is enough:
+# the Profile sets a base URL at the proxy, and `--model <alias>` then
+# reaches every Alias the proxy serves.
+#
+# The path may point anywhere. `aimux` is a convenient way to build one,
+# but `lane` does not call it and does not read its configuration.
+
+[profiles.proxy]
+path = "~/.aimux/profiles/plaude"
