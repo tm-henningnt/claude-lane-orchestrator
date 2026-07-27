@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from lane.errors import LaneError
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,7 +43,7 @@ LATEST_BY_CWD_DIR = "latest-by-cwd"
 READ_ONLY_GIT_SUBCOMMANDS = ("rev-parse", "status")
 
 
-class RunError(Exception):
+class RunError(LaneError):
     """A Run could not be created, read or guarded."""
 
 

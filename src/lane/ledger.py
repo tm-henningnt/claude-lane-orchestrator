@@ -189,16 +189,21 @@ def record_attempt_cost(
 ) -> LedgerEntry:
     """Add one Attempt's `total_cost_usd` to a Run's accrued cost.
 
-    Raise `KeyError` when no ledger entry exists yet for `run_id`. Call
-    `record_run` first.
+    Create the row when none exists. This ledger carries advice, and advice
+    must never stop a Dispatch. A Run whose row was pruned, or which a
+    supervisor picked up from another state directory, still records its cost.
     """
     def change(entries: dict[str, LedgerEntry]) -> LedgerEntry:
-        try:
-            current = entries[run_id]
-        except KeyError:
-            raise KeyError(
-                f"no ledger entry recorded for run id {run_id!r}"
-            ) from None
+        current = entries.get(run_id)
+        if current is None:
+            current = LedgerEntry(
+                run_id=run_id,
+                cwd="",
+                pid=None,
+                state=STATE_RUNNING,
+                role="",
+                cost_usd=0.0,
+            )
         updated = replace(current, cost_usd=current.cost_usd + cost_usd)
         entries[run_id] = updated
         return updated

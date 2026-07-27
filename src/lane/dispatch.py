@@ -25,11 +25,13 @@ from typing import Any
 
 from lane import artifact, classify, failover, ledger, output, runs, selection
 from lane.config import Profile, Role, load_profiles, resolve_profile
+from lane.errors import LaneError
 from lane.host import Host
 from lane.launch import launch_and_wait
 
 EXIT_OK = 0
 EXIT_CONFIG = 3
+EXIT_FAILED = 4
 
 # `RealHost.capture` reports this when a command exceeded its timeout.
 TIMEOUT_EXIT = 124
@@ -51,6 +53,11 @@ class DispatchOptions:
     needs_width: bool | None
     min_context: int | None
     prefer: str | None
+    # A supervisor runs in another process, so it must read the same
+    # configuration files this Dispatch read. Without these it silently
+    # resolves the Role against the default files.
+    roles_path: str | None
+    profiles_path: str | None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -63,6 +70,8 @@ class DispatchOptions:
             "needs_width": self.needs_width,
             "min_context": self.min_context,
             "prefer": self.prefer,
+            "roles_path": self.roles_path,
+            "profiles_path": self.profiles_path,
         }
 
     @classmethod
@@ -81,6 +90,8 @@ class DispatchOptions:
             needs_width=body.get("needs_width"),
             min_context=body.get("min_context"),
             prefer=body.get("prefer"),
+            roles_path=body.get("roles_path"),
+            profiles_path=body.get("profiles_path"),
         )
 
 
@@ -204,9 +215,14 @@ def execute_walk(
                 f" {outcome.context_window_seen} of a claimed {claimed}"
             )
 
+        # Warning: in a directory that is no git repository, nothing can
+        # prove the Attempt wrote nothing. Treat it as if it wrote, so the
+        # gate holds and no second Attempt builds on unknown work.
+        artifact_empty = summary.empty and baseline.is_repo
+
         decision = failover.decide(
             outcome_class=outcome.klass,
-            artifact_empty=summary.empty,
+            artifact_empty=artifact_empty,
             candidates=candidates,
             current_index=index,
             attempts_made=number,
@@ -279,6 +295,8 @@ def run_dispatch(args: argparse.Namespace, host: Host, role: Role) -> int:
         needs_width=args.needs_width,
         min_context=args.min_context,
         prefer=args.prefer,
+        roles_path=str(args.roles) if args.roles else None,
+        profiles_path=str(args.profiles) if args.profiles else None,
     )
     role = _apply_overrides(role, options)
 
@@ -343,10 +361,28 @@ def supervise(run_id: str, host: Host) -> int:
 
     from lane.config import load_roles, resolve_role
 
-    role = _apply_overrides(resolve_role(load_roles(None), run.role), options)
-    profile = resolve_profile(load_profiles(None), run.profile)
-    briefing = run.briefing_path.read_text(encoding="utf-8")
-    execute_walk(
-        host, run, role, profile, options, _load_baseline(run), briefing
+    roles_path = Path(options.roles_path) if options.roles_path else None
+    profiles_path = Path(options.profiles_path) if options.profiles_path else None
+    role = _apply_overrides(
+        resolve_role(load_roles(roles_path), run.role), options
     )
+    profile = resolve_profile(load_profiles(profiles_path), run.profile)
+    briefing = run.briefing_path.read_text(encoding="utf-8")
+    try:
+        execute_walk(
+            host, run, role, profile, options, _load_baseline(run), briefing
+        )
+    except LaneError as exc:
+        # Nobody watches a supervisor. Without this the Run holds no result
+        # and the orchestrator learns only that it was abandoned.
+        _write_failure(run, exc)
+        return EXIT_FAILED
     return EXIT_OK
+
+
+def _write_failure(run: runs.Run, exc: Exception) -> None:
+    """Record a fault that stopped the walk, so the Run still has a result."""
+    document = output.build_partial_result(run, [], [], running=False)
+    document["status"] = "failed"
+    document["error"] = f"{type(exc).__name__}: {exc}"
+    output.write_result(run, document)

@@ -14,6 +14,7 @@ import json
 import re
 import shutil
 import sys
+from lane.errors import LaneError
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,7 +28,7 @@ _DURATION_UNITS = {"m": 60.0, "h": 3600.0, "d": 86400.0, "w": 604800.0}
 _DURATION_RE = re.compile(r"^(\d+)([mhdw])$")
 
 
-class RetentionError(Exception):
+class RetentionError(LaneError):
     """A prune rule could not be parsed."""
 
 

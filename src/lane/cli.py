@@ -14,11 +14,13 @@ from pathlib import Path
 from typing import Sequence, TextIO
 
 from lane import config
+from lane.errors import LaneError
 from lane.host import Host, RealHost
 
 EXIT_OK = 0
 EXIT_USAGE = 2
 EXIT_CONFIG = 3
+EXIT_FAILED = 4
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -119,6 +121,11 @@ def main(argv: Sequence[str] | None = None, host: Host | None = None) -> int:
     except config.ConfigError as exc:
         print(f"lane: {exc}", file=sys.stderr)
         return EXIT_CONFIG
+    except LaneError as exc:
+        # Every fault this tool raises about its own work arrives here. A
+        # traceback is not a report, and the spec promises a report.
+        print(f"lane: {exc}", file=sys.stderr)
+        return EXIT_FAILED
 
 
 def _run(

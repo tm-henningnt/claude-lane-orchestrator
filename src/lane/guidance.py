@@ -12,6 +12,7 @@ is a pure function over data except the one call to the Host.
 from __future__ import annotations
 
 import json
+from lane.errors import LaneError
 from dataclasses import dataclass
 from typing import Any
 
@@ -24,7 +25,7 @@ SUPPORTED_SCHEMA_MAJORS = ("2",)
 TOOL_NAME = "litellm-maintainer"
 
 
-class GuidanceError(Exception):
+class GuidanceError(LaneError):
     """Guidance could not be read or parsed."""
 
 

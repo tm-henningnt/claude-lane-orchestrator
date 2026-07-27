@@ -14,6 +14,7 @@ which calls Guidance through the Host.
 
 from __future__ import annotations
 
+from lane.errors import LaneError
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -22,7 +23,7 @@ from lane.guidance import GuidanceAnswer, Route, fetch_guidance
 from lane.host import Host
 
 
-class NoRoute(Exception):
+class NoRoute(LaneError):
     """No Candidate survived Selection.
 
     The message names the filter that emptied the list. Selection never

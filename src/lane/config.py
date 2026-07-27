@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import tomllib
+from lane.errors import LaneError
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -20,7 +21,7 @@ VALID_AXES = ("coding", "reasoning", "agentic", "speed")
 VALID_TIERS = ("free", "flat_rate")
 
 
-class ConfigError(Exception):
+class ConfigError(LaneError):
     """Configuration is missing or malformed."""
 
 

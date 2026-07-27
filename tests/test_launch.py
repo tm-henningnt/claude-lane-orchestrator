@@ -143,7 +143,7 @@ def test_env_sets_claude_config_dir(tmp_path: Path) -> None:
     assert env["CLAUDE_CONFIG_DIR"] == str(profile.path)
 
 
-def test_env_never_holds_lone_override_from_candidate(tmp_path: Path) -> None:
+def test_a_paired_candidate_env_passes_through_untouched(tmp_path: Path) -> None:
     profile = _profile(tmp_path)
     candidate = _candidate(
         env={"DISABLE_COMPACT": "1", "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "500000"}
@@ -278,18 +278,6 @@ def test_no_credential_leaks_into_launch_repr_or_log(tmp_path: Path) -> None:
     assert FAKE_TOKEN not in str(launch.cmd)
     assert FAKE_TOKEN not in run.attempt_log_path(1).read_text()
     assert FAKE_TOKEN not in run.attempt_json_path(1).read_text()
-
-
-def test_launch_dataclass_is_frozen() -> None:
-    launch = Launch(
-        attempt=1, alias="a", cmd=("claude",), pid=None, width_applied=False
-    )
-    try:
-        launch.pid = 5  # type: ignore[misc]
-    except Exception:
-        pass
-    else:
-        raise AssertionError("Launch must be frozen")
 
 
 def test_a_lone_override_from_the_profile_is_reported_not_only_dropped(

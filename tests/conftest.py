@@ -42,6 +42,9 @@ class FakeHost:
     alive_pids: set[int] = field(default_factory=set)
 
     captured: list[list[str]] = field(default_factory=list)
+    # The environment of every captured call. Without this a test cannot see
+    # what a Lane was actually given, so a width guarantee is unverifiable.
+    captured_env: list[dict[str, str]] = field(default_factory=list)
     spawned: list[SpawnRecord] = field(default_factory=list)
     _next_pid: int = 4000
     _suffix_index: int = 0
@@ -72,6 +75,7 @@ class FakeHost:
         timeout: float | None = None,
     ) -> Captured:
         self.captured.append(list(cmd))
+        self.captured_env.append(dict(env or {}))
         joined = " ".join(cmd)
         for pattern, result in self.responses:
             if pattern in joined:
@@ -116,6 +120,14 @@ class FakeHost:
 
     def pid_alive(self, pid: int) -> bool:
         return pid in self.alive_pids
+
+    def lane_envs(self) -> list[dict[str, str]]:
+        """The environment of every captured `claude` call, in order."""
+        return [
+            env
+            for cmd, env in zip(self.captured, self.captured_env)
+            if cmd and cmd[0] == "claude"
+        ]
 
     def last_spawn(self) -> SpawnRecord:
         assert self.spawned, "nothing was spawned"

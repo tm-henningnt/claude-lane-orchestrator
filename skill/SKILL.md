@@ -89,7 +89,7 @@ is your job. `lane` does not do it.
 Judge `artifact` and `accept`. Do not judge the Lane's own text. A Result
 is a claim; the Artifact is the evidence.
 
-`verified: false` means `--accept` was not set, so nothing was checked. It
+`verified: false` means one of two things: no acceptance command ran, or one ran and failed. Read `accept` to tell them apart, so nothing was checked. It
 is not a pass. Treat it as an open question, not a green light.
 
 An empty `artifact` next to a reported success usually means a Cold
@@ -113,7 +113,7 @@ to decide.
 - **permission_denied** — the permission mode blocked a tool call. Fix the
   mode, not the Route.
 - **timeout** — the wall clock ran out. Re-dispatch; consider a narrower
-  Briefing or a longer `--accept-timeout`.
+  Briefing or a longer `--lane-timeout`.
 - **launch_failed** — `claude` itself did not start. Check the Profile
   before you dispatch again.
 

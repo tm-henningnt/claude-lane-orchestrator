@@ -125,15 +125,29 @@ def test_every_attempt_derives_its_own_environment(
     """ADR 0005. A later Route can be narrower than an earlier one.
 
     An Attempt that inherited the first Route's width variables would claim
-    a window it never had.
+    a window it never had. This reads the environment each Lane was actually
+    given, so it fails if the walk reuses one.
     """
     host, args, _work = wired
+    args.role = "planner"
     host.on_ok("claude -p", fixture_text("lane/provider-refusal-quota.json"))
 
-    dispatch.run_dispatch(args, host, _role(config_dir))  # type: ignore[arg-type]
+    dispatch.run_dispatch(args, host, _role(config_dir, "planner"))  # type: ignore[arg-type]
 
-    launched = [cmd for cmd in host.captured if "claude" in cmd[0]]
-    assert len(launched) >= 2, "the walk made more than one Attempt"
+    envs = host.lane_envs()
+    assert len(envs) >= 2, "the walk made more than one Attempt"
+    for env in envs:
+        assert ("CLAUDE_CODE_MAX_CONTEXT_TOKENS" in env) == (
+            "DISABLE_COMPACT" in env
+        ), "the two width variables must move together in every Attempt"
+    widths = [env.get("CLAUDE_CODE_MAX_CONTEXT_TOKENS") for env in envs]
+    aliases = [
+        cmd[cmd.index("--model") + 1]
+        for cmd in host.captured
+        if cmd and cmd[0] == "claude" and "--model" in cmd
+    ]
+    assert len(set(aliases)) == len(aliases), "each Attempt used its own Alias"
+    assert len(widths) == len(envs), "every Attempt derived its own width"
 
 
 def test_the_briefing_is_recorded_verbatim(
@@ -226,3 +240,99 @@ def test_the_options_survive_for_a_supervisor_to_reread(
     assert restored.accept == "pytest -q"
     assert restored.max_attempts == 2
     assert restored.permission_mode == "bypassPermissions"
+
+
+def test_a_guidance_fault_reports_instead_of_raising(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Regression. A fault escaped as a traceback, not as a report.
+
+    The spec promises a clear message naming what stopped the work. `main`
+    now catches every fault this tool raises about its own work.
+    """
+    from lane.cli import EXIT_FAILED, main
+
+    host, args, _work = wired
+    host.responses.clear()
+    host.on_fail("guidance", exit_code=127, stderr="no such tool")
+
+    code = main(
+        [
+            "--roles", str(args.roles),
+            "--profiles", str(args.profiles),
+            "dispatch", "--role", "bulk",
+            "--brief", str(args.brief),
+            "--cwd", str(args.cwd),
+            "--wait",
+        ],
+        host=host,
+    )
+    assert code == EXIT_FAILED
+    message = capsys.readouterr().err
+    assert message.startswith("lane: ")
+    assert "litellm-maintainer" in message
+    assert "Traceback" not in message
+
+
+def test_a_supervisor_records_a_fault_instead_of_losing_the_run(
+    wired: tuple[FakeHost, argparse.Namespace, Path], config_dir: Path
+) -> None:
+    """Regression. Nobody watches a supervisor.
+
+    A fault mid-walk crashed it and wrote no result, so the orchestrator saw
+    only an abandoned Run with the reason buried in a log.
+    """
+    host, args, _work = wired
+    run = runs.create_run(
+        host,
+        role="bulk",
+        cwd=args.cwd,
+        profile="proxy",
+        briefing="do the thing",
+        options=dispatch.DispatchOptions(
+            accept=None,
+            permission_mode="bypassPermissions",
+            max_attempts=1,
+            accept_timeout=30.0,
+            lane_timeout=None,
+            axis=None,
+            needs_width=None,
+            min_context=None,
+            prefer=None,
+            roles_path=str(args.roles),
+            profiles_path=str(args.profiles),
+        ).as_dict(),
+    )
+    host.responses.clear()
+    host.on_fail("guidance", exit_code=127, stderr="no such tool")
+
+    code = dispatch.supervise(run.run_id, host)
+
+    assert code != 0
+    assert run.result_path.exists(), "the Run must still hold a result"
+    document = json.loads(run.result_path.read_text(encoding="utf-8"))
+    assert document["status"] == "failed"
+    assert "litellm-maintainer" in document["error"]
+
+
+def test_a_detached_dispatch_records_its_config_paths(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Regression. A supervisor read the default files, not the given ones.
+
+    So a detached Dispatch resolved its Role against the wrong Role Map.
+    """
+    host, args, _work = wired
+    args.wait = False
+
+    dispatch.run_dispatch(args, host, _role(config_dir))  # type: ignore[arg-type]
+
+    run = runs.load_run(json.loads(capsys.readouterr().out)["run_id"])
+    meta = json.loads(run.meta_path.read_text(encoding="utf-8"))
+    restored = dispatch.DispatchOptions.from_dict(meta["options"])
+    assert restored.roles_path == str(args.roles)
+    assert restored.profiles_path == str(args.profiles)
