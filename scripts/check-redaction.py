@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Refuse a commit that names a provider, an Alias or a price.
+
+This repository becomes public. An Alias names a subscription, so AGENTS.md
+forbids one in a committed file. That rule was broken twice by hand in one
+session, and a reviewer caught it rather than a test. This script is the
+check that AGENTS.md rule needs.
+
+It reads the staged content, not the working tree, so it sees what the commit
+would actually publish.
+
+AGENTS.md states two narrow exceptions, and this script honours both:
+
+- The four harness tier names, where the harness itself is the subject.
+- The number 200000, the harness's default context budget.
+
+Run it by hand at any time:
+
+    python3 scripts/check-redaction.py
+
+Exit code 0 means clean. Exit code 1 names every finding.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+
+# Files that may hold real identifiers. `.scratch/` is gitignored, so it never
+# reaches a commit; it is listed for the manual run over a working tree.
+EXEMPT_PREFIXES = (".scratch/", "scripts/check-redaction.py")
+
+# A provider or vendor whose name would disclose a subscription. Extend this
+# list when the proxy serves a new one.
+PROVIDERS = (
+    "opencode",
+    "openrouter",
+    "cline",
+    "qwen",
+    "alibaba",
+    "moonshot",
+    "kimi",
+    "glm",
+    "deepseek",
+    "nemotron",
+    "grok",
+    "gemini",
+    "mimo",
+    "hunyuan",
+    "chatgpt",
+    "groq",
+    "cerebras",
+)
+
+# An Alias this proxy serves looks like `claude-<provider>-<model>`.
+#
+# A redacted Alias is not a leak. Three redacted forms exist and all are safe:
+# the angle-bracket shape `claude-<provider>-<model>`, and the placeholder
+# vocabulary the test fixtures use, `provider-<letter>` and `model-<tag>-<n>`.
+#
+# Warning: an incremental commit rarely restages a fixture, so this exemption
+# only shows its worth on a full-tree scan. Check the whole tree after a
+# history rewrite.
+REDACTED_MARKERS = ("<", "provider-", "model-")
+
+ALIAS_PATTERN = re.compile(r"claude-[a-z0-9]+(?:-[a-z0-9.]+){2,}", re.I)
+
+PROVIDER_PATTERN = re.compile("|".join(PROVIDERS), re.I)
+
+# A price in the shape Guidance reports. ADR 0001 forbids one here.
+PRICE_PATTERN = re.compile(r"\b\d+(?:\.\d+)?\s*(?:usd|dollars?)\s*(?:per|/)\s*1m", re.I)
+
+
+def staged_files() -> list[str]:
+    done = subprocess.run(
+        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return [line for line in done.stdout.splitlines() if line.strip()]
+
+
+def staged_content(path: str) -> str:
+    """Read a staged file as text. Return empty for anything that is not text.
+
+    Warning: read bytes and decode here, never `text=True`. A binary file raises
+    `UnicodeDecodeError` inside `subprocess`, which crashes this script, and the
+    hook reads any non-zero exit as a leak. So one stray `.DS_Store` would block
+    every commit with a message about publishing an identifier.
+
+    A failed decode is the general test for binary. It is better than a list of
+    extensions, which only covers the binaries someone thought of.
+    """
+    done = subprocess.run(
+        ["git", "show", f":{path}"], capture_output=True, check=False
+    )
+    if done.returncode != 0:
+        return ""
+    try:
+        return done.stdout.decode("utf-8")
+    except UnicodeDecodeError:
+        return ""
+
+
+def _is_redacted(alias: str) -> bool:
+    """Whether a matched Alias is already a placeholder, not a real one."""
+    return any(marker in alias.lower() for marker in REDACTED_MARKERS)
+
+
+def findings_in(path: str, body: str) -> list[str]:
+    found: list[str] = []
+    for number, line in enumerate(body.splitlines(), start=1):
+        for pattern, label in (
+            (ALIAS_PATTERN, "a real Alias"),
+            (PROVIDER_PATTERN, "a provider name"),
+            (PRICE_PATTERN, "a price"),
+        ):
+            match = pattern.search(line)
+            if match is None:
+                continue
+            if pattern is ALIAS_PATTERN and _is_redacted(match.group(0)):
+                continue
+            found.append(
+                f"{path}:{number} holds {label}: {match.group(0)!r}\n"
+                f"    {line.strip()[:100]}"
+            )
+            break
+    return found
+
+
+def main() -> int:
+    paths = [
+        path
+        for path in staged_files()
+        if not path.startswith(EXEMPT_PREFIXES)
+    ]
+    findings: list[str] = []
+    for path in paths:
+        findings.extend(findings_in(path, staged_content(path)))
+
+    if not findings:
+        return 0
+
+    print("This commit would publish an identifier AGENTS.md forbids.\n")
+    for finding in findings:
+        print(f"  {finding}")
+    print(
+        "\nAn Alias names a subscription, and this repository becomes public."
+        "\nWrite the shape instead, for example `claude-<provider>-<model>`."
+        "\nSee AGENTS.md, 'Never state a model here', for the two exceptions."
+    )
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

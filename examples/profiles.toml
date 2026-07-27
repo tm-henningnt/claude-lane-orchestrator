@@ -1,0 +1,50 @@
+# The Profile registry.
+#
+# A Profile is the authenticated environment a Lane runs in. `lane` only
+# uses one; it never creates one. Authentication is not portable, so a
+# copied configuration directory reports `Not logged in`. Create a Profile
+# once by hand, then authenticate it once. See the README.
+#
+# A proxy Profile reaches every Alias the proxy serves, so one entry covers
+# every model there. A Role can pick the model, or you can name it yourself.
+#
+# A direct Profile reaches one provider without the proxy. See ADR 0007 and the
+# example below. ADR 0003 once allowed only the proxy; ADR 0007 supersedes that.
+#
+# The path may point anywhere. `aimux` is a convenient way to build one,
+# but `lane` does not call it and does not read its configuration.
+
+[profiles.proxy]
+kind = "proxy"
+path = "~/.aimux/profiles/lane-proxy"
+
+# A direct Profile talks to one provider without the proxy. Guidance has never
+# heard of its models, so it cannot score them and a Role cannot pick one. Name
+# the model with `--model`. See ADR 0007.
+#
+# Declare each model you want to reach. `context_tokens` is what lets `lane`
+# set the width variables for it, and `cost_basis` keeps the spend guard
+# working. Both are static, so they are yours to keep current: no tool can read
+# a window out of a provider that does not publish one.
+#
+# Warning: declare the window this *id* yields, not what the model can do. A
+# model and its wide variant are the same model, so a feed reports the same
+# window for both. The harness reads its budget from the name, so only the
+# tagged id gets it. Writing the large number against the untagged id lets a
+# Role that needs width pass the filter and then run narrow. `lane` reports the
+# shortfall afterwards, which is later than you want to learn it.
+#
+# Warning: never set `CLAUDE_CODE_MAX_CONTEXT_TOKENS` in the Profile's own
+# `.env`. Alone it does nothing, and one such Profile had silently budgeted
+# 200,000 tokens for months. `lane` sets the pair per Dispatch instead.
+#
+# This block is an example. Delete it if you have no direct Profile.
+#
+# [profiles.direct-example]
+# kind = "direct"
+# path = "~/.aimux/profiles/<your-direct-profile>"
+#
+#   [[profiles.direct-example.models]]
+#   id = "<the provider's own model id>"
+#   context_tokens = 983616
+#   cost_basis = "flat_rate"

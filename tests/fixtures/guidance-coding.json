@@ -1,0 +1,2358 @@
+{
+  "schema_version": "2",
+  "axis": "coding",
+  "prefer": null,
+  "derived_at": "2026-07-27T14:33:26.074779+00:00",
+  "feed_generated_at": "2026-07-26T19:06:11.481Z",
+  "warnings": [],
+  "client_advisory": {
+    "note": "An Alias listed here is callable by exact id even when it is absent from a model list your client cached earlier. The proxy resolves a call by Alias, not by what your client last fetched. An Alias in removed_last_run is no longer served: read its reason and refills_at rather than retrying it.",
+    "added_last_run": [
+      "claude-provider-a-model-1m-1[1m]"
+    ],
+    "removed_last_run": []
+  },
+  "rows": [
+    {
+      "canonical_model_id": "vendor-a/model-1",
+      "display_name": "Model 1",
+      "score": 76.2,
+      "scores": {
+        "coding": 76.2,
+        "reasoning": 57.1,
+        "agentic": 50.1,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 76.2 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-1m-1",
+          "offering_id": "provider-a:model-1m-1",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 3,
+          "output_usd_per_1m_tokens": 15,
+          "context_tokens": 1048576,
+          "max_output_tokens": 131072,
+          "wide_alias": "claude-provider-a-model-1m-1[1m]",
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-b/model-2",
+      "display_name": "Model 2",
+      "score": 72.4,
+      "scores": {
+        "coding": 72.4,
+        "reasoning": 53.8,
+        "agentic": 45.7,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 72.4 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-500k-1",
+          "offering_id": "provider-a:model-500k-1",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 2,
+          "output_usd_per_1m_tokens": 6,
+          "context_tokens": 500000,
+          "max_output_tokens": 500000,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-c/model-3",
+      "display_name": "Model 3",
+      "score": 68.8,
+      "scores": {
+        "coding": 68.8,
+        "reasoning": 51.1,
+        "agentic": 43.1,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 68.8 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-1m-2",
+          "offering_id": "provider-a:model-1m-2",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 1.4,
+          "output_usd_per_1m_tokens": 4.4,
+          "context_tokens": 1000000,
+          "max_output_tokens": 131072,
+          "wide_alias": "claude-provider-a-model-1m-2[1m]",
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-b-model-1m-3",
+          "offering_id": "provider-b:model-1m-3",
+          "provider_id": "provider-b",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": false,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 1000000,
+          "max_output_tokens": 131072,
+          "wide_alias": null,
+          "reason": "quota_exhausted",
+          "refills_at": "2026-07-29T21:45:00+00:00"
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-d/model-4",
+      "display_name": "Model 4",
+      "score": 66.0,
+      "scores": {
+        "coding": 66.0,
+        "reasoning": 46.0,
+        "agentic": 30.6,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 66 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-1m-4",
+          "offering_id": "provider-a:model-1m-4",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 2.5,
+          "output_usd_per_1m_tokens": 7.5,
+          "context_tokens": 1000000,
+          "max_output_tokens": 65536,
+          "wide_alias": "claude-provider-a-model-1m-4[1m]",
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-b-model-1m-5",
+          "offering_id": "provider-b:model-1m-5",
+          "provider_id": "provider-b",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": false,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 1000000,
+          "max_output_tokens": 131072,
+          "wide_alias": null,
+          "reason": "quota_exhausted",
+          "refills_at": "2026-07-29T21:45:00+00:00"
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-e/model-5",
+      "display_name": "Model 5",
+      "score": 61.8,
+      "scores": {
+        "coding": 61.8,
+        "reasoning": 44.2,
+        "agentic": 30.3,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 61.8 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-500k-2",
+          "offering_id": "provider-a:model-500k-2",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0.95,
+          "output_usd_per_1m_tokens": 4,
+          "context_tokens": 262144,
+          "max_output_tokens": 65536,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-f/model-6",
+      "display_name": "Model 6",
+      "score": 60.8,
+      "scores": {
+        "coding": 60.8,
+        "reasoning": 41.9,
+        "agentic": 29.6,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 60.8 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-500k-3",
+          "offering_id": "provider-a:model-500k-3",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0.95,
+          "output_usd_per_1m_tokens": 4,
+          "context_tokens": 262144,
+          "max_output_tokens": 262144,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-a/model-7",
+      "display_name": "Model 7",
+      "score": 60.2,
+      "scores": {
+        "coding": 60.2,
+        "reasoning": 42.2,
+        "agentic": 29.1,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 60.2 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-1m-6",
+          "offering_id": "provider-a:model-1m-6",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0.435,
+          "output_usd_per_1m_tokens": 0.87,
+          "context_tokens": 1048576,
+          "max_output_tokens": 128000,
+          "wide_alias": "claude-provider-a-model-1m-6[1m]",
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-b/model-8",
+      "display_name": "Model 8",
+      "score": 59.4,
+      "scores": {
+        "coding": 59.4,
+        "reasoning": 44.3,
+        "agentic": 36.4,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 59.4 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-1m-7",
+          "offering_id": "provider-a:model-1m-7",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0.435,
+          "output_usd_per_1m_tokens": 0.87,
+          "context_tokens": 1000000,
+          "max_output_tokens": 384000,
+          "wide_alias": "claude-provider-a-model-1m-7[1m]",
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-b-model-1m-8",
+          "offering_id": "provider-b:model-1m-8",
+          "provider_id": "provider-b",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": false,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 1000000,
+          "max_output_tokens": 384000,
+          "wide_alias": null,
+          "reason": "quota_exhausted",
+          "refills_at": "2026-07-29T21:45:00+00:00"
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-c/model-9",
+      "display_name": "Model 9",
+      "score": 58.8,
+      "scores": {
+        "coding": 58.8,
+        "reasoning": 41.2,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 58.8 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-500k-4",
+          "offering_id": "provider-a:model-500k-4",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0.14,
+          "output_usd_per_1m_tokens": 0.58,
+          "context_tokens": 256000,
+          "max_output_tokens": 64000,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-d/model-10",
+      "display_name": "Model 10",
+      "score": 58.6,
+      "scores": {
+        "coding": 58.6,
+        "reasoning": 44.4,
+        "agentic": 35.4,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "coding",
+        "vision"
+      ],
+      "callable_now": true,
+      "why": "scores 58.6 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-1m-9",
+          "offering_id": "provider-a:model-1m-9",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0.3,
+          "output_usd_per_1m_tokens": 1.2,
+          "context_tokens": 1000000,
+          "max_output_tokens": 131072,
+          "wide_alias": "claude-provider-a-model-1m-9[1m]",
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-e/model-11",
+      "display_name": "Model 11",
+      "score": 56.8,
+      "scores": {
+        "coding": 56.8,
+        "reasoning": 37.2,
+        "agentic": 23.7,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 56.8 on the requested axis; reachable free; 1 further Route(s) if this one refuses",
+      "routes": [
+        {
+          "alias": "claude-provider-c-model-narrow-1",
+          "offering_id": "provider-c:model-narrow-1",
+          "provider_id": "provider-c",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 200000,
+          "max_output_tokens": 32000,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-a-model-1m-10",
+          "offering_id": "provider-a:model-1m-10",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0.14,
+          "output_usd_per_1m_tokens": 0.28,
+          "context_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "wide_alias": "claude-provider-a-model-1m-10[1m]",
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-f/model-12",
+      "display_name": "Model 12",
+      "score": 56.2,
+      "scores": {
+        "coding": 56.2,
+        "reasoning": 40.3,
+        "agentic": 31.1,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 56.2 on the requested axis; reachable free; 1 further Route(s) if this one refuses",
+      "routes": [
+        {
+          "alias": "claude-provider-c-model-narrow-2",
+          "offering_id": "provider-c:model-narrow-2",
+          "provider_id": "provider-c",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 200000,
+          "max_output_tokens": 128000,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-a-model-1m-11",
+          "offering_id": "provider-a:model-1m-11",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0.14,
+          "output_usd_per_1m_tokens": 0.28,
+          "context_tokens": 1000000,
+          "max_output_tokens": 384000,
+          "wide_alias": "claude-provider-a-model-1m-11[1m]",
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-a/model-13",
+      "display_name": "Model 13",
+      "score": 55.9,
+      "scores": {
+        "coding": 55.9,
+        "reasoning": 39.0,
+        "agentic": 20.8,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 55.9 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-1m-12",
+          "offering_id": "provider-a:model-1m-12",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0.4,
+          "output_usd_per_1m_tokens": 1.6,
+          "context_tokens": 1000000,
+          "max_output_tokens": 65536,
+          "wide_alias": "claude-provider-a-model-1m-12[1m]",
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-b-model-1m-13",
+          "offering_id": "provider-b:model-1m-13",
+          "provider_id": "provider-b",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": false,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 1000000,
+          "max_output_tokens": 65536,
+          "wide_alias": null,
+          "reason": "quota_exhausted",
+          "refills_at": "2026-07-29T21:45:00+00:00"
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-b/model-14",
+      "display_name": "Model 14",
+      "score": 55.8,
+      "scores": {
+        "coding": 55.8,
+        "reasoning": 40.2,
+        "agentic": 29.9,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 55.8 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-500k-5",
+          "offering_id": "provider-a:model-500k-5",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 1.4,
+          "output_usd_per_1m_tokens": 4.4,
+          "context_tokens": 202752,
+          "max_output_tokens": 32768,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-c/model-15",
+      "display_name": "Model 15",
+      "score": 54.5,
+      "scores": {
+        "coding": 54.5,
+        "reasoning": 39.6,
+        "agentic": 27.6,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 54.5 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-1m-14",
+          "offering_id": "provider-a:model-1m-14",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0.5,
+          "output_usd_per_1m_tokens": 3,
+          "context_tokens": 1000000,
+          "max_output_tokens": 65536,
+          "wide_alias": "claude-provider-a-model-1m-14[1m]",
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-d/model-16",
+      "display_name": "Model 16",
+      "score": 53.7,
+      "scores": {
+        "coding": 53.7,
+        "reasoning": 37.1,
+        "agentic": 27.0,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "structured_output",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 53.7 on the requested axis; metered, so it bills per token",
+      "routes": [
+        {
+          "alias": "claude-provider-d-model-narrow-3",
+          "offering_id": "provider-d:model-narrow-3",
+          "provider_id": "provider-d",
+          "cost_basis": "metered",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": 0.6,
+          "output_usd_per_1m_tokens": 3,
+          "context_tokens": 131072,
+          "max_output_tokens": 16384,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-e/model-17",
+      "display_name": "Model 17",
+      "score": 52.6,
+      "scores": {
+        "coding": 52.6,
+        "reasoning": 38.1,
+        "agentic": 25.6,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 52.6 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-500k-6",
+          "offering_id": "provider-a:model-500k-6",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0.3,
+          "output_usd_per_1m_tokens": 1.2,
+          "context_tokens": 204800,
+          "max_output_tokens": 131072,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-f/model-18",
+      "display_name": "Model 18",
+      "score": 49.3,
+      "scores": {
+        "coding": 49.3,
+        "reasoning": 37.8,
+        "agentic": 27.4,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 49.3 on the requested axis; reachable free; 1 further Route(s) if this one refuses",
+      "routes": [
+        {
+          "alias": "claude-provider-e-model-1m-15",
+          "offering_id": "provider-e:model-1m-15",
+          "provider_id": "provider-e",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 1000000,
+          "max_output_tokens": 65536,
+          "wide_alias": "claude-provider-e-model-1m-15[1m]",
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-c-model-1m-16",
+          "offering_id": "provider-c:model-1m-16",
+          "provider_id": "provider-c",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "wide_alias": "claude-provider-c-model-1m-16[1m]",
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-f-model-1m-17",
+          "offering_id": "provider-f:model-1m-17",
+          "provider_id": "provider-f",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": false,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 1000000,
+          "max_output_tokens": 65536,
+          "wide_alias": null,
+          "reason": "malformed_response",
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-a/model-19",
+      "display_name": "Model 19",
+      "score": 46.8,
+      "scores": {
+        "coding": 46.8,
+        "reasoning": 35.4,
+        "agentic": 21.7,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "vision"
+      ],
+      "callable_now": true,
+      "why": "scores 46.8 on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-500k-7",
+          "offering_id": "provider-a:model-500k-7",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0.6,
+          "output_usd_per_1m_tokens": 3,
+          "context_tokens": 262144,
+          "max_output_tokens": 65536,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-b/model-20",
+      "display_name": "Model 20",
+      "score": 43.4,
+      "scores": {
+        "coding": 43.4,
+        "reasoning": 29.4,
+        "agentic": 14.4,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "structured_output",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 43.4 on the requested axis; reachable free; 2 further Route(s) if this one refuses",
+      "routes": [
+        {
+          "alias": "claude-provider-e-model-500k-8",
+          "offering_id": "provider-e:model-500k-8",
+          "provider_id": "provider-e",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 262144,
+          "max_output_tokens": 32768,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-f-model-500k-9",
+          "offering_id": "provider-f:model-500k-9",
+          "provider_id": "provider-f",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 262144,
+          "max_output_tokens": 32768,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-g-model-500k-10",
+          "offering_id": "provider-g:model-500k-10",
+          "provider_id": "provider-g",
+          "cost_basis": "unknown",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 262144,
+          "max_output_tokens": 32768,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-c/model-21",
+      "display_name": "Model 21",
+      "score": 39.3,
+      "scores": {
+        "coding": 39.3,
+        "reasoning": 25.7,
+        "agentic": 11.0,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "structured_output",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 39.3 on the requested axis; reachable free; 2 further Route(s) if this one refuses",
+      "routes": [
+        {
+          "alias": "claude-provider-e-model-500k-11",
+          "offering_id": "provider-e:model-500k-11",
+          "provider_id": "provider-e",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 262144,
+          "max_output_tokens": 32768,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-f-model-500k-12",
+          "offering_id": "provider-f:model-500k-12",
+          "provider_id": "provider-f",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 262144,
+          "max_output_tokens": 32768,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-g-model-500k-13",
+          "offering_id": "provider-g:model-500k-13",
+          "provider_id": "provider-g",
+          "cost_basis": "unknown",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 262144,
+          "max_output_tokens": 32768,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-d/model-22",
+      "display_name": "Model 22",
+      "score": 37.7,
+      "scores": {
+        "coding": 37.7,
+        "reasoning": 25.4,
+        "agentic": 8.7,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "structured_output",
+        "reasoning",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 37.7 on the requested axis; reachable free; 1 further Route(s) if this one refuses",
+      "routes": [
+        {
+          "alias": "claude-provider-e-model-500k-14",
+          "offering_id": "provider-e:model-500k-14",
+          "provider_id": "provider-e",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 262144,
+          "max_output_tokens": 262144,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-f-model-500k-15",
+          "offering_id": "provider-f:model-500k-15",
+          "provider_id": "provider-f",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 262144,
+          "max_output_tokens": 262144,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-e/model-23",
+      "display_name": "Model 23",
+      "score": 36.5,
+      "scores": {
+        "coding": 36.5,
+        "reasoning": 19.8,
+        "agentic": 3.1,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 36.5 on the requested axis; reachable free; 2 further Route(s) if this one refuses",
+      "routes": [
+        {
+          "alias": "claude-provider-e-model-500k-16",
+          "offering_id": "provider-e:model-500k-16",
+          "provider_id": "provider-e",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 256000,
+          "max_output_tokens": 64000,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-f-model-500k-17",
+          "offering_id": "provider-f:model-500k-17",
+          "provider_id": "provider-f",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 256000,
+          "max_output_tokens": 64000,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-c-model-500k-18",
+          "offering_id": "provider-c:model-500k-18",
+          "provider_id": "provider-c",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 256000,
+          "max_output_tokens": 64000,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-f/model-24",
+      "display_name": "Model 24",
+      "score": 34.7,
+      "scores": {
+        "coding": 34.7,
+        "reasoning": 25.0,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "reasoning",
+        "tool_use",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 34.7 on the requested axis; metered, so it bills per token",
+      "routes": [
+        {
+          "alias": "claude-provider-g-model-1m-18",
+          "offering_id": "provider-g:model-1m-18",
+          "provider_id": "provider-g",
+          "cost_basis": "metered",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": 0.25,
+          "output_usd_per_1m_tokens": 1.5,
+          "context_tokens": 1048576,
+          "max_output_tokens": 65536,
+          "wide_alias": "claude-provider-g-model-1m-18[1m]",
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-a/model-25",
+      "display_name": "Model 25",
+      "score": 34.7,
+      "scores": {
+        "coding": 34.7,
+        "reasoning": 25.0,
+        "agentic": 6.2,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "reasoning",
+        "tool_use",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 34.7 on the requested axis; metered, so it bills per token",
+      "routes": [
+        {
+          "alias": "claude-provider-g-model-1m-19",
+          "offering_id": "provider-g:model-1m-19",
+          "provider_id": "provider-g",
+          "cost_basis": "metered",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": 0.25,
+          "output_usd_per_1m_tokens": 1.5,
+          "context_tokens": 1048576,
+          "max_output_tokens": 65536,
+          "wide_alias": "claude-provider-g-model-1m-19[1m]",
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-b/model-26",
+      "display_name": "Model 26",
+      "score": 30.4,
+      "scores": {
+        "coding": 30.4,
+        "reasoning": 23.8,
+        "agentic": 13.2,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "structured_output",
+        "reasoning",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 30.4 on the requested axis; metered, so it bills per token",
+      "routes": [
+        {
+          "alias": "claude-provider-d-model-narrow-4",
+          "offering_id": "provider-d:model-narrow-4",
+          "provider_id": "provider-d",
+          "cost_basis": "metered",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": 0.15,
+          "output_usd_per_1m_tokens": 0.6,
+          "context_tokens": 131072,
+          "max_output_tokens": 65536,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-c/model-27",
+      "display_name": "Model 27",
+      "score": 20.7,
+      "scores": {
+        "coding": 20.7,
+        "reasoning": 14.9,
+        "agentic": 3.1,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "structured_output",
+        "reasoning",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 20.7 on the requested axis; reachable free; 1 further Route(s) if this one refuses",
+      "routes": [
+        {
+          "alias": "claude-provider-f-model-narrow-5",
+          "offering_id": "provider-f:model-narrow-5",
+          "provider_id": "provider-f",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 131072,
+          "max_output_tokens": 32768,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-d-model-narrow-6",
+          "offering_id": "provider-d:model-narrow-6",
+          "provider_id": "provider-d",
+          "cost_basis": "metered",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": 0.075,
+          "output_usd_per_1m_tokens": 0.3,
+          "context_tokens": 131072,
+          "max_output_tokens": 65536,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-e-model-narrow-7",
+          "offering_id": "provider-e:model-narrow-7",
+          "provider_id": "provider-e",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": false,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 131072,
+          "max_output_tokens": 32768,
+          "wide_alias": null,
+          "reason": "gateway_error",
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-d/model-28",
+      "display_name": "Model 28",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [],
+      "callable_now": true,
+      "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-500k-19",
+          "offering_id": "provider-h:model-500k-19",
+          "provider_id": "provider-h",
+          "cost_basis": "unknown",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 350000,
+          "max_output_tokens": null,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-e/model-29",
+      "display_name": "Model 29",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [],
+      "callable_now": true,
+      "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-500k-20",
+          "offering_id": "provider-h:model-500k-20",
+          "provider_id": "provider-h",
+          "cost_basis": "unknown",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 350000,
+          "max_output_tokens": null,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-f/model-30",
+      "display_name": "Model 30",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [],
+      "callable_now": true,
+      "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-500k-21",
+          "offering_id": "provider-h:model-500k-21",
+          "provider_id": "provider-h",
+          "cost_basis": "unknown",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 350000,
+          "max_output_tokens": null,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-a/model-31",
+      "display_name": "Model 31",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [],
+      "callable_now": true,
+      "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-500k-22",
+          "offering_id": "provider-h:model-500k-22",
+          "provider_id": "provider-h",
+          "cost_basis": "unknown",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 350000,
+          "max_output_tokens": null,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-b/model-32",
+      "display_name": "Model 32",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [],
+      "callable_now": true,
+      "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-500k-23",
+          "offering_id": "provider-h:model-500k-23",
+          "provider_id": "provider-h",
+          "cost_basis": "unknown",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 350000,
+          "max_output_tokens": null,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-c/model-33",
+      "display_name": "Model 33",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [],
+      "callable_now": true,
+      "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-500k-24",
+          "offering_id": "provider-h:model-500k-24",
+          "provider_id": "provider-h",
+          "cost_basis": "unknown",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 350000,
+          "max_output_tokens": null,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-d/model-34",
+      "display_name": "Model 34",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [],
+      "callable_now": true,
+      "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-500k-25",
+          "offering_id": "provider-h:model-500k-25",
+          "provider_id": "provider-h",
+          "cost_basis": "unknown",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 350000,
+          "max_output_tokens": null,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-e/model-35",
+      "display_name": "Model 35",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [],
+      "callable_now": true,
+      "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-500k-26",
+          "offering_id": "provider-h:model-500k-26",
+          "provider_id": "provider-h",
+          "cost_basis": "unknown",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 350000,
+          "max_output_tokens": null,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-f/model-36",
+      "display_name": "Model 36",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [],
+      "callable_now": true,
+      "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-500k-27",
+          "offering_id": "provider-h:model-500k-27",
+          "provider_id": "provider-h",
+          "cost_basis": "unknown",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 350000,
+          "max_output_tokens": null,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-a/model-37",
+      "display_name": "Model 37",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [],
+      "callable_now": true,
+      "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-500k-28",
+          "offering_id": "provider-h:model-500k-28",
+          "provider_id": "provider-h",
+          "cost_basis": "unknown",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 350000,
+          "max_output_tokens": null,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-b/model-38",
+      "display_name": "Model 38",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [],
+      "callable_now": true,
+      "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-500k-29",
+          "offering_id": "provider-h:model-500k-29",
+          "provider_id": "provider-h",
+          "cost_basis": "unknown",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 350000,
+          "max_output_tokens": null,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-c/model-39",
+      "display_name": "Model 39",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [],
+      "callable_now": true,
+      "why": "declared by the operator, so the Feed does not score it; rank it yourself; unpriced, so treat it as billable",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-500k-30",
+          "offering_id": "provider-h:model-500k-30",
+          "provider_id": "provider-h",
+          "cost_basis": "unknown",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 350000,
+          "max_output_tokens": null,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-d/model-40",
+      "display_name": "Model 40",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "structured_output",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "declared by the operator, so the Feed does not score it; rank it yourself; billed to the calling client's own credential; capabilities stated by the operator, not the Feed",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-1m-20",
+          "offering_id": "provider-h:model-1m-20",
+          "provider_id": "provider-h",
+          "cost_basis": "passthrough",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "wide_alias": "claude-provider-h-model-1m-20[1m]",
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-e/model-41",
+      "display_name": "Model 41",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "structured_output",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "declared by the operator, so the Feed does not score it; rank it yourself; billed to the calling client's own credential; capabilities stated by the operator, not the Feed",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-narrow-8",
+          "offering_id": "provider-h:model-narrow-8",
+          "provider_id": "provider-h",
+          "cost_basis": "passthrough",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": null,
+          "max_output_tokens": null,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-f/model-42",
+      "display_name": "Model 42",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "structured_output",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "declared by the operator, so the Feed does not score it; rank it yourself; billed to the calling client's own credential; capabilities stated by the operator, not the Feed",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-1m-21",
+          "offering_id": "provider-h:model-1m-21",
+          "provider_id": "provider-h",
+          "cost_basis": "passthrough",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "wide_alias": "claude-provider-h-model-1m-21[1m]",
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-a/model-43",
+      "display_name": "Model 43",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "structured_output",
+        "reasoning",
+        "vision",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "declared by the operator, so the Feed does not score it; rank it yourself; billed to the calling client's own credential; capabilities stated by the operator, not the Feed",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-1m-22",
+          "offering_id": "provider-h:model-1m-22",
+          "provider_id": "provider-h",
+          "cost_basis": "passthrough",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "wide_alias": "claude-provider-h-model-1m-22[1m]",
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-b/model-44",
+      "display_name": "Model 44",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": 33.7,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning"
+      ],
+      "callable_now": true,
+      "why": "carries no score on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-500k-31",
+          "offering_id": "provider-a:model-500k-31",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0.3,
+          "output_usd_per_1m_tokens": 1.2,
+          "context_tokens": 204800,
+          "max_output_tokens": 65536,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-c/model-45",
+      "display_name": "Model 45",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "structured_output",
+        "reasoning",
+        "vision"
+      ],
+      "callable_now": true,
+      "why": "carries no score on the requested axis; reachable free",
+      "routes": [
+        {
+          "alias": "claude-provider-f-model-narrow-9",
+          "offering_id": "provider-f:model-narrow-9",
+          "provider_id": "provider-f",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 200000,
+          "max_output_tokens": 8000,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-d/model-46",
+      "display_name": "Model 46",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "carries no score on the requested axis; reachable free; 1 further Route(s) if this one refuses",
+      "routes": [
+        {
+          "alias": "claude-provider-e-model-500k-32",
+          "offering_id": "provider-e:model-500k-32",
+          "provider_id": "provider-e",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 262144,
+          "max_output_tokens": 32768,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-f-model-500k-33",
+          "offering_id": "provider-f:model-500k-33",
+          "provider_id": "provider-f",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 262144,
+          "max_output_tokens": 32768,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-e/model-47",
+      "display_name": "Model 47",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "carries no score on the requested axis; reachable free",
+      "routes": [
+        {
+          "alias": "claude-provider-c-model-500k-34",
+          "offering_id": "provider-c:model-500k-34",
+          "provider_id": "provider-c",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 256000,
+          "max_output_tokens": 32000,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-e-model-500k-35",
+          "offering_id": "provider-e:model-500k-35",
+          "provider_id": "provider-e",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": false,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 262144,
+          "max_output_tokens": 32768,
+          "wide_alias": null,
+          "reason": "malformed_response",
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-f-model-500k-36",
+          "offering_id": "provider-f:model-500k-36",
+          "provider_id": "provider-f",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": false,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 262144,
+          "max_output_tokens": 32768,
+          "wide_alias": null,
+          "reason": "authentication_failed",
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-f/model-48",
+      "display_name": "Model 48",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "carries no score on the requested axis; reachable free; 1 further Route(s) if this one refuses",
+      "routes": [
+        {
+          "alias": "claude-provider-e-model-500k-37",
+          "offering_id": "provider-e:model-500k-37",
+          "provider_id": "provider-e",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 262144,
+          "max_output_tokens": 32768,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        },
+        {
+          "alias": "claude-provider-f-model-500k-38",
+          "offering_id": "provider-f:model-500k-38",
+          "provider_id": "provider-f",
+          "cost_basis": "free",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0,
+          "output_usd_per_1m_tokens": 0,
+          "context_tokens": 262144,
+          "max_output_tokens": 32768,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-a/model-49",
+      "display_name": "Model 49",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning",
+        "vision"
+      ],
+      "callable_now": true,
+      "why": "carries no score on the requested axis; no marginal cost, drains a flat-rate window",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-500k-39",
+          "offering_id": "provider-a:model-500k-39",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": true,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 0.2,
+          "output_usd_per_1m_tokens": 1.2,
+          "context_tokens": 262144,
+          "max_output_tokens": 65536,
+          "wide_alias": null,
+          "reason": null,
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-b/model-50",
+      "display_name": "Model 50",
+      "score": 70.1,
+      "scores": {
+        "coding": 70.1,
+        "reasoning": 50.2,
+        "agentic": 37.4,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "reasoning",
+        "tool_use",
+        "vision",
+        "coding"
+      ],
+      "callable_now": false,
+      "why": "no Route answers right now; every Route is excluded",
+      "routes": [
+        {
+          "alias": "claude-provider-g-model-1m-23",
+          "offering_id": "provider-g:model-1m-23",
+          "provider_id": "provider-g",
+          "cost_basis": "metered",
+          "entitlement": "per_model",
+          "available": false,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": 1.5,
+          "output_usd_per_1m_tokens": 9,
+          "context_tokens": 1048576,
+          "max_output_tokens": 65536,
+          "wide_alias": null,
+          "reason": "gateway_error",
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-c/model-51",
+      "display_name": "Model 51",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": 37.8,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "reasoning",
+        "tool_use",
+        "vision",
+        "coding"
+      ],
+      "callable_now": false,
+      "why": "no Route answers right now; every Route is excluded",
+      "routes": [
+        {
+          "alias": "claude-provider-g-model-1m-24",
+          "offering_id": "provider-g:model-1m-24",
+          "provider_id": "provider-g",
+          "cost_basis": "metered",
+          "entitlement": "per_model",
+          "available": false,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": 0.5,
+          "output_usd_per_1m_tokens": 3,
+          "context_tokens": 1048576,
+          "max_output_tokens": 65536,
+          "wide_alias": null,
+          "reason": "timeout",
+          "refills_at": null
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-d/model-52",
+      "display_name": "Model 52",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "reasoning",
+        "vision",
+        "tool_use"
+      ],
+      "callable_now": false,
+      "why": "no Route answers right now; every Route is excluded",
+      "routes": [
+        {
+          "alias": "claude-provider-b-model-1m-25",
+          "offering_id": "provider-b:model-1m-25",
+          "provider_id": "provider-b",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": false,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 1000000,
+          "max_output_tokens": 65536,
+          "wide_alias": null,
+          "reason": "quota_exhausted",
+          "refills_at": "2026-07-29T21:45:00+00:00"
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-e/model-53",
+      "display_name": "Model 53",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": null,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "reasoning",
+        "vision",
+        "tool_use"
+      ],
+      "callable_now": false,
+      "why": "no Route answers right now; every Route is excluded",
+      "routes": [
+        {
+          "alias": "claude-provider-b-model-1m-26",
+          "offering_id": "provider-b:model-1m-26",
+          "provider_id": "provider-b",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": false,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": null,
+          "output_usd_per_1m_tokens": null,
+          "context_tokens": 1000000,
+          "max_output_tokens": 131072,
+          "wide_alias": null,
+          "reason": "quota_exhausted",
+          "refills_at": "2026-07-29T21:45:00+00:00"
+        }
+      ]
+    },
+    {
+      "canonical_model_id": "vendor-f/model-54",
+      "display_name": "Model 54",
+      "score": null,
+      "scores": {
+        "coding": null,
+        "reasoning": 39.5,
+        "agentic": null,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "reasoning"
+      ],
+      "callable_now": false,
+      "why": "no Route answers right now; every Route is excluded",
+      "routes": [
+        {
+          "alias": "claude-provider-a-model-500k-40",
+          "offering_id": "provider-a:model-500k-40",
+          "provider_id": "provider-a",
+          "cost_basis": "flat_rate",
+          "entitlement": "per_model",
+          "available": false,
+          "rate_is_list_price": true,
+          "input_usd_per_1m_tokens": 1,
+          "output_usd_per_1m_tokens": 3.2,
+          "context_tokens": 202752,
+          "max_output_tokens": 32768,
+          "wide_alias": null,
+          "reason": "timeout",
+          "refills_at": null
+        }
+      ]
+    }
+  ]
+}

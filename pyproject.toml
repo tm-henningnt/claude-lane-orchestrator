@@ -1,0 +1,28 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "claude-lane-orchestrator"
+version = "0.1.0"
+description = "Picks a model per Role and dispatches the work, inside the Claude Code harness"
+requires-python = ">=3.13"
+dependencies = []
+
+[project.scripts]
+lane = "lane.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "mypy>=1.11"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lane"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+files = ["src/lane", "tests"]

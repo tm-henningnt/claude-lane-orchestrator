@@ -1,0 +1,408 @@
+"""Choose a Route and choose the width lever.
+
+Selection turns a Guidance answer and a Role into an ordered Candidate list.
+Route order is failover order. Nothing here re-sorts it. See ADR 0005 and
+the spec section "Selection".
+
+Warning: `CLAUDE_CODE_MAX_CONTEXT_TOKENS` alone is silent. It does not
+widen the Lane and it reports no error. This module sets it only together
+with `DISABLE_COMPACT`, in one function, so the two can never diverge.
+
+Everything here is a pure function over data except `select_for_role`,
+which calls Guidance through the Host.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from typing import Sequence
+
+from lane.config import NARROW_BUDGET, DeclaredModel, Profile, Role
+from lane.errors import LaneError
+from lane.guidance import GuidanceAnswer, Route, fetch_guidance
+from lane.host import Host
+
+# The harness reads its context budget from the model name, and this suffix is
+# what tells it to use the model's full window. It is a harness convention, so it
+# works against any endpoint. The proxy mints Aliases carrying it; it does not own
+# it. Measured 2026-07-27: a session straight to Anthropic on a model id ending in
+# this suffix held a 1,000,000-token window.
+WIDE_SUFFIX = "[1m]"
+
+
+class NoRoute(LaneError):
+    """No Route satisfies the Role.
+
+    This is a fact about the world, not a broken tool. It carries the filter
+    that emptied the list and the withdrawal facts a caller needs to replan
+    its other queued work. See ADR 0006.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        filter_name: str = "unknown",
+        answer: GuidanceAnswer | None = None,
+        accepted_cost_bases: tuple[str, ...] = (),
+        offered_cost_bases: tuple[str, ...] = (),
+    ) -> None:
+        super().__init__(message)
+        self.filter_name = filter_name
+        self.accepted_cost_bases = accepted_cost_bases
+        self.offered_cost_bases = offered_cost_bases
+        self.withdrawn = answer.withdrawn if answer else ()
+        self.warnings = answer.warnings if answer else ()
+        self.removed_last_run = answer.removed_last_run if answer else ()
+        self.derived_at = answer.derived_at if answer else None
+        self.routes_stated = answer.routes_stated if answer else 0
+
+    def as_dict(self) -> dict[str, object]:
+        """The document a caller reads to replan."""
+        refills = sorted(
+            {
+                str(entry["refills_at"])
+                for entry in self.withdrawn
+                if entry.get("refills_at")
+            }
+        )
+        return {
+            "filter": self.filter_name,
+            "detail": str(self),
+            "routes_stated": self.routes_stated,
+            "accepted_cost_bases": list(self.accepted_cost_bases),
+            "offered_cost_bases": list(self.offered_cost_bases),
+            "withdrawn": list(self.withdrawn),
+            "earliest_refill_at": refills[0] if refills else None,
+            "removed_last_run": list(self.removed_last_run),
+            "guidance_warnings": list(self.warnings),
+            "guidance_derived_at": self.derived_at,
+        }
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """One Route, with the Alias to dispatch to and the environment to add.
+
+    `window` is the number of tokens this Candidate can actually hold. It
+    is `NARROW_BUDGET` unless a Wide Alias or the compaction-off pair
+    raises it. Read `window`, not `route.context_tokens`, to judge a
+    Candidate; a Route can claim a large window it cannot deliver.
+    """
+
+    route: Route
+    alias: str
+    env: dict[str, str]
+    window: int | None
+
+
+def _width_lever_applies(route: Route, role: Role) -> bool:
+    """Whether rule 2 of ADR 0005 applies to this Route and Role.
+
+    Rule 2 needs no Wide Alias, a stated width above `NARROW_BUDGET`, and
+    a single-pass Role. Compaction removal is safe only for a Role that
+    reads once and answers once.
+    """
+    return (
+        route.wide_alias is None
+        and role.single_pass
+        and route.context_tokens is not None
+        and route.context_tokens > NARROW_BUDGET
+    )
+
+
+def _can_hold_width(route: Route, role: Role) -> bool:
+    """Whether this Route can hold a window above `NARROW_BUDGET`.
+
+    True when the Route has a Wide Alias, or when rule 2 applies. A large
+    `context_tokens` on a plain Alias with a non-single-pass Role cannot
+    deliver, so it does not count.
+    """
+    return route.wide_alias is not None or _width_lever_applies(route, role)
+
+
+def holdable_window(route: Route, role: Role) -> int | None:
+    """The window this Route and Role combination can actually hold.
+
+    A Wide Alias holds the Route's stated `context_tokens`. The
+    compaction-off case holds the same field. Everything else holds
+    `NARROW_BUDGET`, whatever `context_tokens` claims.
+    """
+    if route.wide_alias is not None:
+        return route.context_tokens
+    if _width_lever_applies(route, role):
+        return route.context_tokens
+    return NARROW_BUDGET
+
+
+def _env_for(route: Route, role: Role) -> dict[str, str]:
+    """The environment a Candidate adds.
+
+    A Wide Alias needs no environment; the Alias alone carries the width.
+    Rule 2 sets `DISABLE_COMPACT` and `CLAUDE_CODE_MAX_CONTEXT_TOKENS`
+    together, in this one place, so neither is ever set alone.
+    """
+    if route.wide_alias is not None:
+        return {}
+    if _width_lever_applies(route, role):
+        assert route.context_tokens is not None
+        return {
+            "DISABLE_COMPACT": "1",
+            "CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(route.context_tokens),
+        }
+    return {}
+
+
+def build_candidate(route: Route, role: Role) -> Candidate:
+    """Build one Candidate from one Route, per the ADR 0005 table."""
+    alias = route.wide_alias if route.wide_alias is not None else route.alias
+    return Candidate(
+        route=route,
+        alias=alias,
+        env=_env_for(route, role),
+        window=holdable_window(route, role),
+    )
+
+
+def select_candidates(answer: GuidanceAnswer, role: Role) -> list[Candidate]:
+    """Filter Guidance Routes to the ordered Candidate list for a Role.
+
+    Build a Candidate per Route, in Guidance order. When the Role needs
+    width, drop a Candidate that cannot hold above `NARROW_BUDGET`. When
+    the Role states a minimum context, drop a Candidate below it. Raise
+    `NoRoute`, naming the filter, when a stage empties the list. Never
+    relax the Role's requirement to keep a Candidate alive.
+    """
+    candidates = [build_candidate(route, role) for route in answer.routes]
+    if not candidates:
+        if answer.routes_stated == 0:
+            raise NoRoute(
+                f"no route: Guidance offered no Route at all for axis "
+                f"{answer.axis!r}. Every Route is withdrawn, or the proxy "
+                "serves none for this axis. Read "
+                "`litellm-maintainer entitlements --json` for what is "
+                "withheld and when it refills.",
+                filter_name="guidance_offered_nothing",
+                answer=answer,
+            )
+        raise NoRoute(
+            f"no route: Guidance named {answer.routes_stated} route(s) for "
+            f"axis {answer.axis!r}, and all {answer.dropped_not_callable} "
+            "were withdrawn: not callable now, or unavailable. Read "
+            "`litellm-maintainer entitlements --json` for when they refill.",
+            filter_name="all_routes_withdrawn",
+            answer=answer,
+        )
+
+    # Money first. A Route the Role may not spend on is never a Candidate,
+    # whatever else it offers. See ADR 0006.
+    allowed = set(role.cost_bases)
+    affordable = [c for c in candidates if c.route.cost_basis in allowed]
+    if not affordable:
+        offered = sorted({c.route.cost_basis for c in candidates})
+        raise NoRoute(
+            f"no route: {len(candidates)} route(s) were callable for axis "
+            f"{answer.axis!r}, but none has a Cost Basis role {role.name!r} "
+            f"accepts. The Role accepts {', '.join(sorted(allowed))}; the "
+            f"callable Routes offer {', '.join(offered)}. Widen cost_bases, "
+            "or wait for a refill.",
+            filter_name="cost_basis",
+            answer=answer,
+            accepted_cost_bases=tuple(sorted(allowed)),
+            offered_cost_bases=tuple(offered),
+        )
+    candidates = affordable
+
+    if role.needs_width:
+        callable_count = len(candidates)
+        wide_enough = [c for c in candidates if _can_hold_width(c.route, role)]
+        if not wide_enough:
+            raise NoRoute(
+                f"no route: {callable_count} route(s) were callable for "
+                f"axis {answer.axis!r}, but none can hold a window above "
+                f"{NARROW_BUDGET}. Role {role.name!r} needs width; a Route "
+                "needs a wide_alias, or single_pass plus a context_tokens "
+                "above the narrow budget.",
+                filter_name="needs_width",
+                answer=answer,
+            )
+        candidates = wide_enough
+
+    if role.min_context is not None:
+        floor = role.min_context
+        met_floor = [
+            c for c in candidates if c.window is not None and c.window >= floor
+        ]
+        if not met_floor:
+            raise NoRoute(
+                f"no route: {len(candidates)} route(s) survived the width "
+                f"filter for axis {answer.axis!r}, but none holds at least "
+                f"min_context={floor} for role {role.name!r}.",
+                filter_name="min_context",
+                answer=answer,
+            )
+        candidates = met_floor
+
+    return candidates
+
+
+def candidate_at(candidates: Sequence[Candidate], index: int) -> Candidate:
+    """The Candidate for one attempt, by failover index.
+
+    Ticket 07's failover walk indexes this list directly. Raise `NoRoute`
+    when the walk runs past the last Candidate.
+    """
+    try:
+        return candidates[index]
+    except IndexError:
+        raise NoRoute(
+            f"no route: attempt index {index} has no Candidate; "
+            f"only {len(candidates)} route(s) survived Selection."
+        ) from None
+
+
+def select_for_role(
+    host: Host,
+    role: Role,
+) -> list[Candidate]:
+    """Fetch Guidance for a Role and return its ordered Candidate list.
+
+    This is the one function in this module that calls the Host. It asks
+    Guidance for the Role's axis, cost preference and minimum context,
+    then applies `select_candidates`. Guidance is called per Attempt and
+    never cached; re-derive it fresh every time this runs.
+    """
+    answer = fetch_guidance(
+        host, role.axis, prefer=role.prefer
+    )
+    return select_candidates(answer, role)
+
+
+def candidate_for_named_model(
+    *,
+    model_id: str,
+    role: Role,
+    profile: Profile,
+    answer: GuidanceAnswer | None,
+    max_context: int | None = None,
+) -> Candidate:
+    """Build the one Candidate for a model the caller named.
+
+    Model mode. This performs no scoring and no ranking: the caller chose. It
+    still applies every guard that is not about choosing. See ADR 0007.
+
+    Warning: naming a model bypasses scoring, never the spend guard. A model
+    whose Cost Basis the Role does not accept is refused here.
+
+    The window comes from the first source that answers: `max_context` from the
+    caller, then Guidance for a proxy Alias, then the Profile's declaration for
+    a direct model, then the harness default.
+    """
+    if profile.is_direct:
+        declared = profile.model(model_id)
+        if declared is None:
+            known = ", ".join(entry.id for entry in profile.models)
+            raise NoRoute(
+                f"no route: profile {profile.name!r} declares no model "
+                f"{model_id!r}. It declares: {known}. A direct Profile is "
+                "never scored by Guidance, so a model must be declared to be "
+                "used.",
+                filter_name="model_not_declared",
+            )
+        route: Route = _route_from_declared(declared, profile)
+    else:
+        found = _find_route(model_id, answer)
+        if found is None:
+            raise NoRoute(
+                f"no route: Guidance offers no callable Route for model "
+                f"{model_id!r} on profile {profile.name!r}. It is withdrawn, "
+                "or the proxy no longer serves it.",
+                filter_name="model_not_offered",
+                answer=answer,
+            )
+        route = found
+
+    if route.cost_basis not in set(role.cost_bases):
+        raise NoRoute(
+            f"no route: model {model_id!r} has cost_basis "
+            f"{route.cost_basis!r}, which role {role.name!r} does not accept. "
+            f"The Role accepts {', '.join(sorted(role.cost_bases))}. Widen "
+            "cost_bases for this Dispatch to spend on it.",
+            filter_name="cost_basis",
+            answer=answer,
+            accepted_cost_bases=tuple(sorted(role.cost_bases)),
+            offered_cost_bases=(route.cost_basis,),
+        )
+
+    candidate = build_candidate(route, role)
+    if max_context is not None:
+        candidate = _with_stated_window(candidate, max_context, role)
+
+    window = candidate.window or 0
+    floor = role.min_context
+    if role.needs_width and window <= NARROW_BUDGET:
+        raise NoRoute(
+            f"no route: model {model_id!r} holds only {window} tokens, and "
+            f"role {role.name!r} needs width. Pass --max-context when the "
+            "window is known but unreadable, or name a wider model.",
+            filter_name="needs_width",
+            answer=answer,
+        )
+    if floor is not None and window < floor:
+        raise NoRoute(
+            f"no route: model {model_id!r} holds {window} tokens, below the "
+            f"min_context={floor} that role {role.name!r} requires.",
+            filter_name="min_context",
+            answer=answer,
+        )
+    return candidate
+
+
+def _find_route(model_id: str, answer: GuidanceAnswer | None) -> Route | None:
+    """Find a callable Route whose Alias or Wide Alias the caller named."""
+    if answer is None:
+        return None
+    for route in answer.routes:
+        if model_id in (route.alias, route.wide_alias):
+            return route
+    return None
+
+
+def _route_from_declared(declared: DeclaredModel, profile: Profile) -> Route:
+    """Present a declared model in the shape the width table already reads.
+
+    A declared id that already carries the wide suffix is its own Wide Alias.
+    The suffix is a harness convention, not a proxy invention: the harness reads
+    it from the model name and widens the budget, whatever endpoint answers. So a
+    direct Profile reaches a wide window the same way a proxy Profile does.
+
+    That matters beyond tidiness. Treating such a model as narrow would make a
+    Single-Pass Role add the variable pair, and the pair turns compaction off. A
+    model that already had its full window *with* compaction would lose it for
+    nothing.
+    """
+    wide = declared.id if declared.id.endswith(WIDE_SUFFIX) else None
+    return Route(
+        alias=declared.id,
+        wide_alias=wide,
+        context_tokens=declared.context_tokens,
+        callable_now=True,
+        available=True,
+        cost_basis=declared.cost_basis,
+        entitlement="declared",
+        provider_id=profile.name,
+        offering_id=f"{profile.name}:{declared.id}",
+        canonical_model_id=declared.id,
+        display_name=declared.id,
+        score=None,
+        reason=None,
+        refills_at=None,
+    )
+
+
+def _with_stated_window(
+    candidate: Candidate, max_context: int, role: Role
+) -> Candidate:
+    """Apply a window the caller stated, rebuilding the width lever for it."""
+    route = replace(candidate.route, context_tokens=max_context)
+    return build_candidate(route, role)

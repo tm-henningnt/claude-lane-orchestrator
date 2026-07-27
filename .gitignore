@@ -1,0 +1,16 @@
+# Secrets and Profile credentials. A Lane Profile carries an auth token
+# and a base URL. Those live in the Profile directory, never here.
+.env
+.env.local
+
+# Issues and specs. See docs/agents/issue-tracker.md. Issue text names
+# private hosts, Profile names and subscription state.
+.scratch/
+
+# Caches
+.cache/
+__pycache__/
+
+# macOS directory metadata. Binary, and it once crashed the
+# redaction hook, which blocks every commit.
+.DS_Store

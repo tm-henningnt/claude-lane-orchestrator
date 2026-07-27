@@ -1,0 +1,54 @@
+# The Role Map.
+#
+# A Role states what a Dispatch is for. It states no model, no Alias, no
+# provider and no context window. ADR 0001 forbids those; a model is
+# resolved per Attempt from Guidance, so this file cannot go stale when a
+# provider changes.
+#
+# axis         which quality score to rank by: coding, reasoning, agentic, speed
+# needs_width  require a window above 200,000 tokens
+# min_context  require at least this many input tokens
+# single_pass  this Role reads once and answers once, so compaction may be
+#              disabled to reach a window a Wide Alias cannot express.
+#              Never set this on a Role that runs many turns.
+# prefer       free or flat_rate, for bulk work where cost beats score
+# cost_bases   the Cost Bases this Role may spend on. Selection drops any other
+#              Route, so work stops rather than escalating in silence. Omit to
+#              accept free and flat_rate only. `metered`, `passthrough` and
+#              `unknown` must each be named: real or unknown money is never
+#              inherited. See ADR 0006.
+
+# Warning: needs_width costs reach. Only some Routes carry a Wide Alias, so
+# a width requirement discards most candidates and makes "no route" likely.
+#
+# Measured 2026-07-27 (ADR 0005, amendment 2): a task built to need a whole
+# 336,000-token file at once succeeded at 200,000 tokens every time, because
+# a file can be read again. Width bought about a third less latency and no
+# proven cost saving.
+#
+# So leave needs_width false for work that reads files. Set it only when the
+# input cannot be read again, because it arrives in the conversation.
+
+[roles.planner]
+axis = "reasoning"
+needs_width = false
+single_pass = true
+
+[roles.implementer]
+axis = "coding"
+needs_width = false
+single_pass = false
+
+[roles.reviewer]
+axis = "coding"
+needs_width = false
+single_pass = true
+
+[roles.bulk]
+axis = "coding"
+needs_width = false
+single_pass = false
+prefer = "free"
+# Zero marginal cost only. `--prefer` is a sort, not a filter, so without this
+# a failover walk can reach a paid Route while free Routes sit untried.
+cost_bases = ["free", "flat_rate"]

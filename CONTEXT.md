@@ -1,0 +1,177 @@
+# claude-lane-orchestrator
+
+Picks a model per role and dispatches the work, inside the Claude Code
+harness.
+
+## Language
+
+### The two ways to hand work out
+
+**Subagent**:
+A worker in the orchestrator's own process, reached through the Agent
+tool. Its context budget is 200,000 tokens whatever model it runs, so it
+suits focused work on a small input. It inherits the session's tools and
+returns text.
+_Avoid_: agent, worker, child (each is used for a Lane too)
+
+**Lane**:
+A separate Claude Code process, launched under one Profile, carrying its
+own model, credential and context budget. The only way to use a window
+wider than a Subagent's. It starts with no conversation context, so it
+must be briefed.
+_Avoid_: external subagent, simulated subagent, worker, session
+
+**Profile**:
+The isolated environment a Lane runs in: one configuration directory, one
+credential, one set of model variables. A Profile must be authenticated
+before a Lane can use it, and that authentication is not portable — a
+copied configuration directory reports `Not logged in`. So a Profile is
+created once, by hand, and never at dispatch time.
+_Avoid_: config, environment, account
+
+**Dispatch**:
+One launch of one Lane or one Subagent, with one Briefing, returning one
+Result. A Dispatch is never resumed; a follow-up is a second Dispatch.
+_Avoid_: call, run, job
+
+### What a Dispatch carries
+
+**Briefing**:
+The self-contained instruction a Dispatch receives. No conversation
+context reaches a Lane, so the Briefing states the goal, the files in
+scope, the acceptance command and what to report. A wide window earns
+nothing behind a thin Briefing.
+_Avoid_: prompt, task, instructions
+
+**Result**:
+What a Dispatch returns as text. It is a claim, never evidence. The
+Artifact is the evidence.
+_Avoid_: output, answer, response
+
+**Artifact**:
+What a Dispatch actually changed or produced: the `git diff`, the written
+files, the re-run of the acceptance command. Judged instead of the
+Result, because a Dispatch can report success on a check that proves
+nothing.
+_Avoid_: output, deliverable
+
+### Choosing who does the work
+
+**Role**:
+What a Dispatch is for: planner, implementer, reviewer, bulk. A Role
+decides the quality axis to ask Guidance for, whether the work needs
+width, and whether compaction may be disabled. The orchestrator is not a
+Role, because nothing dispatches it.
+_Avoid_: agent type, persona, job
+
+**Role Map**:
+The operator's declaration of which axis and which delivery each Role
+uses. It names no model. A model is resolved per Dispatch from Guidance,
+so the Map cannot go stale when a provider changes.
+_Avoid_: model map, routing table, config
+
+**Guidance**:
+The sibling project's answer to "which model should I use", read as JSON
+from `litellm-maintainer guidance`. The only contract between the two
+projects — see ADR 0001. Authoritative for what is callable, what it
+costs and how wide its window is.
+_Avoid_: catalogue, registry, model list
+
+**Route**:
+One way to reach one model, as Guidance states it. A model usually has
+several, and Guidance orders them cheapest first, so that order is also the
+failover order. Guidance owns this word; we read it and never rename it.
+_Avoid_: option, path, endpoint, entitlement
+
+**Candidate**:
+A Route that survived Selection for one Role, paired with the Alias to
+dispatch to and the environment to add. One Attempt uses one Candidate.
+_Avoid_: choice, pick, selection
+
+**Cost Basis**:
+What a Route costs, as Guidance states it: `free`, `flat_rate`, `metered`,
+`passthrough` or `unknown`. This is the only place money is decided. An
+Entitlement is not a Cost Basis: Guidance uses `entitlement` for how an
+allowance is held, such as a shared pool, so that word says nothing about
+price. Never write "entitlement" when the question is cost.
+_Avoid_: entitlement, tier, price, plan
+
+**Wide Alias**:
+The Alias that yields a model's full context window in a name-reading
+harness. Guidance names it per Route in the `wide_alias` field. Distinct
+from the Alias that merely names the model: dispatch a Lane to the plain
+Alias and the window is 200,000 whatever Guidance stated. A Route can
+report a large `context_tokens` and no Wide Alias. Read those two fields
+together, never `context_tokens` alone.
+_Avoid_: 1m alias, variant, suffix
+
+### How a Dispatch fails
+
+**Thrashing**:
+A Subagent fed more than its budget. Claude Code reports
+`Autocompact is thrashing: the context refilled to the limit within 3
+turns of the previous compact`. It names a reading strategy as the cause
+and is wrong to: the work belongs in a Lane. Distinct from a provider
+refusing an oversized request, which names the context window. A Lane
+with compaction disabled cannot thrash, so it fails as a provider
+refusal instead. That refusal is the clearer failure.
+_Avoid_: context overflow, compaction, out of memory
+
+**Withdrawn Route**:
+A Route that Guidance offered earlier and does not offer now. It withdraws
+in one of three shapes, and they do not mean the same thing.
+
+Guidance still lists it and marks it unavailable, with a reason. Only
+`quota_exhausted` carries a `refills_at`, so only that shape states when it
+returns. A `gateway_error` or a `timeout` is transient and may answer on the
+next read.
+
+Guidance still lists the model and reports it not callable now.
+
+The Alias is gone from the proxy, so no row names it at all. Only
+`client_advisory.removed_last_run` names it. Selection cannot see this shape,
+because there is nothing to filter; a Dispatch simply resolves to a different
+Route. That is safe for the Dispatch and invisible to the plan behind it.
+_Avoid_: removed entitlement, dead route, disabled model
+
+**Cold Result**:
+A Result returned fast with no tool calls. It means the Dispatch did not
+do the work, whatever the text claims. Re-dispatch with an explicit
+instruction to use its tools. A Cold Result is not a fault of the Route,
+so it never advances the failover order.
+_Avoid_: empty response, failure
+
+### What a Dispatch leaves behind
+
+**Run**:
+The record of one Dispatch, held in one directory outside the repository.
+It holds the Briefing, the Baseline, each Attempt, the Artifact and the
+acceptance outcome. A Run is named by a sortable id and is never deleted
+automatically.
+_Avoid_: job, session, log
+
+**Attempt**:
+One launch of one Alias inside one Run. A Dispatch makes a second Attempt
+only when the first failed and wrote nothing. Each Attempt resolves its
+own Alias and its own environment, because a later Route can differ in
+width from an earlier one.
+_Avoid_: retry, try, invocation
+
+**Baseline**:
+The git state recorded before a Lane starts: the HEAD commit and the
+files already dirty. The Artifact is the difference from the Baseline, so
+work the Dispatch did not do is excluded. Recording it is read-only; a
+Dispatch never changes git state.
+_Avoid_: snapshot, checkpoint, stash
+
+**Single-Pass Role**:
+A Role that reads a large input once and answers once, such as planner or
+reviewer. Compaction cannot help such a Role, so a Single-Pass Role may
+run with compaction disabled and reach a window above 200,000 without a
+Wide Alias. That works only for a model id the harness does not
+recognise. An iterative Role must keep compaction, because it needs many
+turns.
+
+Width is about work that needs the whole input at one time. A read that
+splits into pieces is narrow work, whatever its size.
+_Avoid_: one-shot, read-only, stateless

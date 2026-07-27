@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuse a commit that would publish a provider name, an Alias or a price.
+# See scripts/check-redaction.py and AGENTS.md.
+python3 "$(git rev-parse --show-toplevel)/scripts/check-redaction.py" || exit 1
