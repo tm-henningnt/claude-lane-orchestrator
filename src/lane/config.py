@@ -47,6 +47,26 @@ class UnknownRole(ConfigError):
 
 
 @dataclass(frozen=True)
+class AllowanceCap:
+    """What one Role may draw on one Allowance.
+
+    Warning: an Attempt count covers this tool's own Dispatches only. A
+    Subagent, a plain `claude` session and any other client draw on the same
+    credential and are invisible. So a cap is a cap on `lane`, never the
+    provider's ceiling. See ADR 0008.
+    """
+
+    allowance: str
+    # The most concurrent Lanes this Role may hold on the Allowance.
+    max_concurrency: int | None = None
+    # The most Attempts this Role may make inside `window`.
+    max_attempts: int | None = None
+    # The window `max_attempts` counts over, as a duration such as `24h`.
+    window: str | None = None
+    window_seconds: float | None = None
+
+
+@dataclass(frozen=True)
 class Role:
     name: str
     axis: str
@@ -56,6 +76,27 @@ class Role:
     prefer: str | None = None
     # The Cost Bases this Role may spend on. Selection drops any other Route.
     cost_bases: tuple[str, ...] = DEFAULT_COST_BASES
+    # Allowances this Role never draws on. Selection drops every Route on one.
+    # Cost Basis alone cannot express this: a fair-use host and a subscription
+    # seat can both read `flat_rate`, so a Role that accepts the basis accepts
+    # the host. See ADR 0008.
+    exclude_allowances: tuple[str, ...] = ()
+    # Per-Allowance caps, in the operator's own order.
+    allowance_caps: tuple[AllowanceCap, ...] = ()
+    # Fair-use Allowances this Role may reach. Empty by default: Guidance marks
+    # such an Allowance `fair_use`, and a fair-use clause states no number, so
+    # Selection never fails over into one. Name it to use it, the way `metered`
+    # and `passthrough` must each be named. See ADR 0008.
+    fair_use_allowances: tuple[str, ...] = ()
+    # Capabilities every Route must state. Guidance reports them per row.
+    requires_capabilities: tuple[str, ...] = ()
+
+    def cap_for(self, allowance: str) -> AllowanceCap | None:
+        """The cap this Role declares for one Allowance, if any."""
+        for cap in self.allowance_caps:
+            if cap.allowance == allowance:
+                return cap
+        return None
 
     def overridden(
         self,
@@ -65,6 +106,10 @@ class Role:
         min_context: int | None = None,
         prefer: str | None = None,
         cost_bases: tuple[str, ...] | None = None,
+        exclude_allowances: tuple[str, ...] | None = None,
+        allowance_caps: tuple[AllowanceCap, ...] | None = None,
+        requires_capabilities: tuple[str, ...] | None = None,
+        fair_use_allowances: tuple[str, ...] | None = None,
     ) -> Role:
         """Apply per-Dispatch overrides. The Role Map is only a default."""
         return replace(
@@ -79,6 +124,26 @@ class Role:
             prefer=prefer if prefer is not None else self.prefer,
             cost_bases=(
                 cost_bases if cost_bases is not None else self.cost_bases
+            ),
+            exclude_allowances=(
+                exclude_allowances
+                if exclude_allowances is not None
+                else self.exclude_allowances
+            ),
+            allowance_caps=(
+                allowance_caps
+                if allowance_caps is not None
+                else self.allowance_caps
+            ),
+            requires_capabilities=(
+                requires_capabilities
+                if requires_capabilities is not None
+                else self.requires_capabilities
+            ),
+            fair_use_allowances=(
+                fair_use_allowances
+                if fair_use_allowances is not None
+                else self.fair_use_allowances
             ),
         )
 
@@ -187,8 +252,98 @@ def load_roles(path: Path | None = None) -> dict[str, Role]:
             single_pass=bool(body.get("single_pass", False)),
             prefer=prefer,
             cost_bases=cost_bases,
+            exclude_allowances=_read_string_list(
+                name, body, target, "exclude_allowances"
+            ),
+            allowance_caps=_read_allowance_caps(name, body, target),
+            requires_capabilities=_read_string_list(
+                name, body, target, "requires_capabilities"
+            ),
+            fair_use_allowances=_read_string_list(
+                name, body, target, "fair_use_allowances"
+            ),
         )
     return roles
+
+
+def _read_string_list(
+    name: str, body: dict[str, object], target: Path, key: str
+) -> tuple[str, ...]:
+    """Read a Role's list of plain strings. An absent key reads as empty."""
+    raw = body.get(key)
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or not all(isinstance(v, str) for v in raw):
+        raise ConfigError(
+            f"role {name!r} in {target} needs {key} as a list of strings"
+        )
+    return tuple(str(value) for value in raw)
+
+
+def _read_allowance_caps(
+    name: str, body: dict[str, object], target: Path
+) -> tuple[AllowanceCap, ...]:
+    """Read a Role's per-Allowance caps.
+
+    Each cap is one nested table keyed by the Allowance:
+
+        [roles.bulk.allowance_caps.provider-x]
+        max_concurrency = 2
+        max_attempts = 40
+        window = "24h"
+
+    `max_attempts` needs `window`. A count with no window would grow without
+    bound and refuse every later Dispatch, which reads as a broken tool rather
+    than a reached cap.
+    """
+    # Imported here, not at module top. `retention` reaches this module through
+    # `runs`, so a top-level import would close a cycle at load time. One
+    # duration parser exists; this is it.
+    from lane.retention import parse_duration
+
+    raw = body.get("allowance_caps")
+    if raw is None:
+        return ()
+    if not isinstance(raw, dict):
+        raise ConfigError(
+            f"role {name!r} in {target} needs allowance_caps as a table keyed"
+            " by the Allowance"
+        )
+    caps: list[AllowanceCap] = []
+    for allowance, entry in raw.items():
+        if not isinstance(entry, dict):
+            raise ConfigError(
+                f"role {name!r} allowance_caps.{allowance} is not a table"
+            )
+        concurrency = entry.get("max_concurrency")
+        attempts = entry.get("max_attempts")
+        window = entry.get("window")
+        for label, value in (
+            ("max_concurrency", concurrency),
+            ("max_attempts", attempts),
+        ):
+            if value is not None and (not isinstance(value, int) or value < 1):
+                raise ConfigError(
+                    f"role {name!r} allowance_caps.{allowance} has"
+                    f" {label}={value!r}; use a positive integer"
+                )
+        if attempts is not None and not isinstance(window, str):
+            raise ConfigError(
+                f"role {name!r} allowance_caps.{allowance} sets max_attempts"
+                " and no window. State a window such as \"24h\": a count with"
+                " no window never clears."
+            )
+        window_seconds = parse_duration(window) if isinstance(window, str) else None
+        caps.append(
+            AllowanceCap(
+                allowance=str(allowance),
+                max_concurrency=concurrency,
+                max_attempts=attempts,
+                window=window if isinstance(window, str) else None,
+                window_seconds=window_seconds,
+            )
+        )
+    return tuple(caps)
 
 
 def _read_cost_bases(

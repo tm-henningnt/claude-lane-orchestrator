@@ -18,7 +18,13 @@ from lane.guidance import (
     fetch_guidance,
     parse_guidance,
 )
-from tests.conftest import FakeHost, fixture_json
+from tests.conftest import (
+    FakeHost,
+    fixture_json,
+    guidance_document,
+    guidance_route,
+    guidance_row,
+)
 
 
 def test_fixture_document_yields_the_expected_ordered_routes(
@@ -38,70 +44,121 @@ def test_fixture_document_yields_the_expected_ordered_routes(
     )
 
 
-def test_uncallable_or_unavailable_routes_are_dropped() -> None:
-    document = {
-        "schema_version": "2",
-        "axis": "coding",
-        "derived_at": "2026-07-27T00:00:00+00:00",
-        "warnings": [],
-        "client_advisory": {"removed_last_run": []},
-        "rows": [
-            {
-                "canonical_model_id": "vendor-a/model-1",
-                "display_name": "Model 1",
-                "score": 10.0,
-                "callable_now": False,
-                "routes": [
-                    {
-                        "alias": "dropped-row-not-callable",
-                        "wide_alias": None,
-                        "context_tokens": 100,
-                        "available": True,
-                        "cost_basis": "free",
-                        "entitlement": "per_model",
-                        "provider_id": "provider-a",
-                        "offering_id": "provider-a:model-1",
-                        "reason": None,
-                        "refills_at": None,
-                    }
+def test_uncallable_unavailable_or_unrecommendable_routes_are_dropped() -> None:
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [guidance_route("dropped-row-not-callable", "provider-a")],
+                callable_now=False,
+            ),
+            guidance_row(
+                "model-2",
+                [
+                    guidance_route(
+                        "dropped-route-not-available",
+                        "provider-b",
+                        available=False,
+                        recommendable=False,
+                        exhausted=True,
+                        reason="quota_exhausted",
+                    ),
+                    # Served, callable by exact Alias, and it will still refuse.
+                    # Only `recommendable` says so.
+                    guidance_route(
+                        "dropped-route-not-recommendable",
+                        "provider-c",
+                        recommendable=False,
+                        exhausted=True,
+                        reason="quota_exhausted",
+                        refills_at="2026-07-29T21:45:00+00:00",
+                    ),
+                    guidance_route("kept-route", "provider-b"),
                 ],
-            },
-            {
-                "canonical_model_id": "vendor-b/model-2",
-                "display_name": "Model 2",
-                "score": 9.0,
-                "callable_now": True,
-                "routes": [
-                    {
-                        "alias": "dropped-route-not-available",
-                        "wide_alias": None,
-                        "context_tokens": 100,
-                        "available": False,
-                        "cost_basis": "free",
-                        "entitlement": "per_model",
-                        "provider_id": "provider-b",
-                        "offering_id": "provider-b:model-2",
-                        "reason": "quota_exhausted",
-                        "refills_at": None,
-                    },
-                    {
-                        "alias": "kept-route",
-                        "wide_alias": None,
-                        "context_tokens": 100,
-                        "available": True,
-                        "cost_basis": "free",
-                        "entitlement": "per_model",
-                        "provider_id": "provider-b",
-                        "offering_id": "provider-b:model-2b",
-                        "reason": None,
-                        "refills_at": None,
-                    },
-                ],
-            },
-        ],
-    }
+            ),
+        ]
+    )
     answer = parse_guidance(document)
     assert [route.alias for route in answer.routes] == ["kept-route"]
+
+    withdrawn = {entry["alias"]: entry for entry in answer.withdrawn}
+    assert set(withdrawn) == {
+        "dropped-row-not-callable",
+        "dropped-route-not-available",
+        "dropped-route-not-recommendable",
+    }
+    served = withdrawn["dropped-route-not-recommendable"]
+    assert served["available"] is True, (
+        "a Route dropped for `recommendable` alone must still report"
+        " `available: true`, or a caller cannot tell why it went"
+    )
+    assert served["exhausted"] is True
+    assert served["refills_at"] == "2026-07-29T21:45:00+00:00"
+
+
+def test_a_route_reports_the_allowance_and_where_the_key_came_from() -> None:
+    """Guidance names the credential a draw bills to; `lane` reports the source.
+
+    Two Routes on one provider can bill two credentials, so the key must come
+    from Guidance and never from the provider or the Alias. See ADR 0008.
+    """
+    stated = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "seat-one-route",
+                        "declared",
+                        allowance_id="credential:SEAT_ONE_KEY",
+                    ),
+                    guidance_route(
+                        "seat-two-route",
+                        "declared",
+                        allowance_id="credential:SEAT_TWO_KEY",
+                    ),
+                ],
+            )
+        ]
+    )
+    routes = parse_guidance(stated).routes
+    assert [r.allowance for r in routes] == [
+        "credential:SEAT_ONE_KEY",
+        "credential:SEAT_TWO_KEY",
+    ], "one provider, two credentials: `provider_id` could not tell them apart"
+    assert {r.allowance_source for r in routes} == {"guidance"}
+
+
+def test_a_document_stating_no_allowance_falls_back_and_says_so() -> None:
+    """An older proxy publishes no key, and the fallback must be visible.
+
+    A caller reading the key alone would treat one coarse bucket as one
+    credential. `provider_id` collapses every declared Route into `declared`.
+    """
+    document = guidance_document(
+        [guidance_row("model-1", [guidance_route("only-route", "provider-a")])]
+    )
+    del document["rows"][0]["routes"][0]["allowance_id"]
+    fallback = parse_guidance(document).routes[0]
+    assert fallback.allowance == "provider-a"
+    assert fallback.allowance_source == "provider_id"
+
+
+def test_a_missing_schema_3_field_names_itself() -> None:
+    """A promised field that is absent is a schema change, not a KeyError."""
+    document = guidance_document(
+        [guidance_row("model-1", [guidance_route("only-route", "provider-a")])]
+    )
+    del document["rows"][0]["routes"][0]["recommendable"]
+    with pytest.raises(GuidanceError, match="recommendable"):
+        parse_guidance(document)
+
+    document = guidance_document(
+        [guidance_row("model-1", [guidance_route("only-route", "provider-a")])]
+    )
+    del document["rows"][0]["score_source"]
+    with pytest.raises(GuidanceError, match="score_source"):
+        parse_guidance(document)
 
 
 def test_unsupported_schema_raises_a_clear_message() -> None:
@@ -189,6 +246,6 @@ def test_the_answer_counts_what_it_dropped(guidance_doc: dict[str, object]) -> N
     counts its message read "Guidance named 0 route(s)".
     """
     answer = parse_guidance(guidance_doc)
-    assert answer.routes_stated == 75
-    assert answer.dropped_not_callable == 13
+    assert answer.routes_stated == 76
+    assert answer.dropped_not_callable == 14
     assert answer.routes_stated - answer.dropped_not_callable == len(answer.routes)

@@ -8,6 +8,7 @@ import pytest
 
 from lane import config
 from lane.cli import main
+from lane.config import ConfigError, load_roles
 from tests.conftest import FakeHost
 
 
@@ -29,7 +30,11 @@ def test_a_role_names_no_model(config_dir: Path) -> None:
     """
     lines = (config_dir / "roles.toml").read_text(encoding="utf-8").splitlines()
     declarations = "\n".join(
-        line for line in lines if line.strip() and not line.startswith("#")
+        # Strip first, then test. A nested table is indented, so its comments are
+        # indented too, and an unstripped test would read them as declarations.
+        line
+        for line in lines
+        if line.strip() and not line.strip().startswith("#")
     )
     allowed = {
         "axis",
@@ -38,6 +43,12 @@ def test_a_role_names_no_model(config_dir: Path) -> None:
         "single_pass",
         "prefer",
         "cost_bases",
+        "exclude_allowances",
+        "allowance_caps",
+        "requires_capabilities",
+        "max_concurrency",
+        "max_attempts",
+        "window",
     }
     for line in declarations.splitlines():
         if "=" in line:
@@ -149,3 +160,79 @@ def test_no_seeded_role_requires_width(config_dir: Path) -> None:
         f"these Roles require width: {demanding}. Width is a latency lever,"
         " not a capability lever, for work that reads files."
     )
+
+
+# --- the allowance guard --------------------------------------------------
+
+
+def test_a_role_reads_its_allowance_guard(tmp_path: Path) -> None:
+    path = tmp_path / "roles.toml"
+    path.write_text(
+        """
+[roles.bulk]
+axis = "coding"
+exclude_allowances = ["a-fair-use-host"]
+requires_capabilities = ["tool_use", "vision"]
+
+  [roles.bulk.allowance_caps.a-seat]
+  max_concurrency = 2
+  max_attempts = 40
+  window = "24h"
+""",
+        encoding="utf-8",
+    )
+    role = load_roles(path)["bulk"]
+    assert role.exclude_allowances == ("a-fair-use-host",)
+    assert role.requires_capabilities == ("tool_use", "vision")
+    cap = role.cap_for("a-seat")
+    assert cap is not None
+    assert cap.max_concurrency == 2
+    assert cap.max_attempts == 40
+    assert cap.window == "24h"
+    assert cap.window_seconds == 86_400.0
+    assert role.cap_for("another-seat") is None
+
+
+def test_an_attempt_cap_without_a_window_is_refused(tmp_path: Path) -> None:
+    """A count with no window never clears, so it would refuse forever.
+
+    That reads as a broken tool rather than a reached cap, so it is refused at
+    load time instead.
+    """
+    path = tmp_path / "roles.toml"
+    path.write_text(
+        """
+[roles.bulk]
+axis = "coding"
+
+  [roles.bulk.allowance_caps.a-seat]
+  max_attempts = 40
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="window"):
+        load_roles(path)
+
+
+def test_a_zero_cap_is_refused_and_points_at_exclusion(tmp_path: Path) -> None:
+    path = tmp_path / "roles.toml"
+    path.write_text(
+        """
+[roles.bulk]
+axis = "coding"
+
+  [roles.bulk.allowance_caps.a-seat]
+  max_concurrency = 0
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="positive integer"):
+        load_roles(path)
+
+
+def test_a_role_declaring_no_allowance_guard_has_none(config_dir: Path) -> None:
+    """The default must stay unchanged. A guard is opt-in, never inherited."""
+    role = load_roles(config_dir / "roles.toml")["implementer"]
+    assert role.exclude_allowances == ()
+    assert role.allowance_caps == ()
+    assert role.requires_capabilities == ()

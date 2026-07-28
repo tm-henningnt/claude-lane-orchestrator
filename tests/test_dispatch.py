@@ -13,8 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from lane import dispatch, runs
-from tests.conftest import FakeHost, fixture_text
+from lane import dispatch, guidance, ledger, runs
+from lane.config import Role, load_roles, resolve_role
+from tests.conftest import FakeHost, fixture_json, fixture_text
 
 
 def _args(tmp_path: Path, config_dir: Path, brief: Path, **over: object) -> argparse.Namespace:
@@ -35,6 +36,12 @@ def _args(tmp_path: Path, config_dir: Path, brief: Path, **over: object) -> argp
         "cost_basis": None,
         "model": None,
         "max_context": None,
+        "allowance": None,
+        "exclude_allowance": None,
+        "max_concurrency": None,
+        "requires_capability": None,
+        "allow_fair_use": None,
+        "dry_run": False,
         "permission_mode": "bypassPermissions",
         "profile": None,
         "allow_shared_cwd": False,
@@ -63,9 +70,7 @@ def wired(
     return host, _args(tmp_path, config_dir, brief), work
 
 
-def _role(config_dir: Path, name: str = "implementer") -> object:
-    from lane.config import load_roles, resolve_role
-
+def _role(config_dir: Path, name: str = "implementer") -> Role:
     return resolve_role(load_roles(config_dir / "roles.toml"), name)
 
 
@@ -77,7 +82,7 @@ def test_a_successful_dispatch_reports_ok_and_writes_a_result(
     host, args, _work = wired
     host.on_ok("claude -p", fixture_text("lane/success.json"))
 
-    code = dispatch.run_dispatch(args, host, _role(config_dir))  # type: ignore[arg-type]
+    code = dispatch.run_dispatch(args, host, _role(config_dir))
 
     assert code == 0
     document = json.loads(capsys.readouterr().out)
@@ -96,7 +101,7 @@ def test_a_quota_refusal_with_no_diff_advances_to_the_next_route(
     host, args, _work = wired
     host.on_ok("claude -p", fixture_text("lane/provider-refusal-quota.json"))
 
-    dispatch.run_dispatch(args, host, _role(config_dir))  # type: ignore[arg-type]
+    dispatch.run_dispatch(args, host, _role(config_dir))
 
     document = json.loads(capsys.readouterr().out)
     assert document["status"] == "failed"
@@ -114,7 +119,7 @@ def test_a_cold_result_makes_exactly_one_attempt(
     host, args, _work = wired
     host.on_ok("claude -p", fixture_text("lane/cold-result.json"))
 
-    dispatch.run_dispatch(args, host, _role(config_dir))  # type: ignore[arg-type]
+    dispatch.run_dispatch(args, host, _role(config_dir))
 
     document = json.loads(capsys.readouterr().out)
     assert len(document["attempts"]) == 1
@@ -135,7 +140,7 @@ def test_every_attempt_derives_its_own_environment(
     args.role = "planner"
     host.on_ok("claude -p", fixture_text("lane/provider-refusal-quota.json"))
 
-    dispatch.run_dispatch(args, host, _role(config_dir, "planner"))  # type: ignore[arg-type]
+    dispatch.run_dispatch(args, host, _role(config_dir, "planner"))
 
     envs = host.lane_envs()
     assert len(envs) >= 2, "the walk made more than one Attempt"
@@ -161,7 +166,7 @@ def test_the_briefing_is_recorded_verbatim(
     host, args, _work = wired
     host.on_ok("claude -p", fixture_text("lane/success.json"))
 
-    dispatch.run_dispatch(args, host, _role(config_dir))  # type: ignore[arg-type]
+    dispatch.run_dispatch(args, host, _role(config_dir))
 
     run = runs.load_run(json.loads(capsys.readouterr().out)["run_id"])
     assert run.briefing_path.read_text(encoding="utf-8") == (
@@ -178,7 +183,7 @@ def test_without_an_acceptance_command_the_result_is_unverified(
     host, args, _work = wired
     host.on_ok("claude -p", fixture_text("lane/success.json"))
 
-    dispatch.run_dispatch(args, host, _role(config_dir))  # type: ignore[arg-type]
+    dispatch.run_dispatch(args, host, _role(config_dir))
 
     document = json.loads(capsys.readouterr().out)
     assert document["verified"] is False
@@ -194,7 +199,7 @@ def test_a_detached_dispatch_returns_a_run_id_and_spawns_a_supervisor(
     host, args, _work = wired
     args.wait = False
 
-    code = dispatch.run_dispatch(args, host, _role(config_dir))  # type: ignore[arg-type]
+    code = dispatch.run_dispatch(args, host, _role(config_dir))
 
     assert code == 0
     document = json.loads(capsys.readouterr().out)
@@ -218,10 +223,10 @@ def test_a_second_dispatch_in_one_cwd_is_refused(
 ) -> None:
     host, args, _work = wired
     args.wait = False
-    dispatch.run_dispatch(args, host, _role(config_dir))  # type: ignore[arg-type]
+    dispatch.run_dispatch(args, host, _role(config_dir))
 
     with pytest.raises(runs.ConcurrentRunError, match="allow-shared-cwd"):
-        dispatch.run_dispatch(args, host, _role(config_dir))  # type: ignore[arg-type]
+        dispatch.run_dispatch(args, host, _role(config_dir))
 
 
 def test_the_options_survive_for_a_supervisor_to_reread(
@@ -235,7 +240,7 @@ def test_the_options_survive_for_a_supervisor_to_reread(
     args.accept = "pytest -q"
     args.max_attempts = 2
 
-    dispatch.run_dispatch(args, host, _role(config_dir))  # type: ignore[arg-type]
+    dispatch.run_dispatch(args, host, _role(config_dir))
 
     run = runs.load_run(json.loads(capsys.readouterr().out)["run_id"])
     meta = json.loads(run.meta_path.read_text(encoding="utf-8"))
@@ -305,8 +310,13 @@ def test_a_supervisor_records_a_fault_instead_of_losing_the_run(
             min_context=None,
             prefer=None,
             cost_bases=None,
-            model=None,
+            models=None,
             max_context=None,
+            allowance=None,
+            exclude_allowances=None,
+            concurrency_caps=None,
+            requires_capabilities=None,
+            fair_use_allowances=None,
             roles_path=str(args.roles),
             profiles_path=str(args.profiles),
         ).as_dict(),
@@ -335,10 +345,120 @@ def test_a_detached_dispatch_records_its_config_paths(
     host, args, _work = wired
     args.wait = False
 
-    dispatch.run_dispatch(args, host, _role(config_dir))  # type: ignore[arg-type]
+    dispatch.run_dispatch(args, host, _role(config_dir))
 
     run = runs.load_run(json.loads(capsys.readouterr().out)["run_id"])
     meta = json.loads(run.meta_path.read_text(encoding="utf-8"))
     restored = dispatch.DispatchOptions.from_dict(meta["options"])
     assert restored.roles_path == str(args.roles)
     assert restored.profiles_path == str(args.profiles)
+
+
+# --- the dry run -----------------------------------------------------------
+
+
+def test_a_dry_run_resolves_the_route_and_launches_nothing(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """It answers which Route would serve, and spends nothing to answer."""
+    host, args, _work = wired
+    args = _args(
+        args.cwd.parent, config_dir, Path(args.brief), role="bulk", dry_run=True
+    )
+    assert dispatch.run_dispatch(args, host, _role(config_dir, "bulk")) == 0
+    document = json.loads(capsys.readouterr().out)
+
+    assert document["status"] == "dry_run"
+    assert document["mode"] == "role"
+    assert document["resolved"]["alias"]
+    assert document["resolved"]["allowance_source"] == "provider_id"
+    assert document["routes_available"] > 0
+    assert document["allowances"], "a dry run must say which credentials it maps to"
+
+    assert not host.spawned, "a dry run must launch nothing"
+    assert not [cmd for cmd in host.captured if cmd and cmd[0] == "claude"]
+    assert not list(runs.runs_root().glob("*")), "a dry run must write no Run"
+    assert not ledger.load_ledger(), "a dry run must record no ledger row"
+
+
+def test_a_dry_run_states_how_much_of_the_failover_order_it_hid(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A truncated list that does not say so reads as the whole order.
+
+    The proxy offered 58 Routes for one ordinary Role on 2026-07-28. A dry run
+    that printed them all would cost more context than the Dispatch it
+    describes.
+    """
+    host, args, _work = wired
+    args = _args(
+        args.cwd.parent, config_dir, Path(args.brief), role="bulk", dry_run=True
+    )
+    dispatch.run_dispatch(args, host, _role(config_dir, "bulk"))
+    document = json.loads(capsys.readouterr().out)
+
+    shown = len(document["failover"])
+    assert shown <= dispatch.DRY_RUN_FAILOVER_CAP
+    hidden = document.get("failover_not_shown", 0)
+    assert 1 + shown + hidden == document["routes_available"]
+    assert hidden > 0, "the fixture must offer more Routes than the cap shows"
+
+
+def test_a_dry_run_reports_no_route_instead_of_raising(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    host, args, _work = wired
+    args = _args(
+        args.cwd.parent,
+        config_dir,
+        Path(args.brief),
+        role="bulk",
+        dry_run=True,
+        allowance="a-provider-nothing-serves",
+    )
+    assert dispatch.run_dispatch(args, host, _role(config_dir, "bulk")) == 0
+    document = json.loads(capsys.readouterr().out)
+    assert document["status"] == "no_route"
+    assert document["no_route"]["filter"] == "allowance"
+
+
+# --- the model chain, end to end ------------------------------------------
+
+
+def test_a_named_chain_advances_on_a_refusal(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+) -> None:
+    """Controlling which Allowance drains no longer costs failover.
+
+    Model mode used to dispatch once, so a caller had to choose between naming
+    the credential and surviving a refusal. See ADR 0007.
+    """
+    host, args, work = wired
+    answer = guidance.parse_guidance(fixture_json("guidance-coding.json"))
+    free = [r.alias for r in answer.routes if r.cost_basis == "free"][:2]
+    assert len(free) == 2, "the fixture must offer two free Routes to chain"
+
+    host.on_ok("claude", fixture_text("lane/provider-refusal-quota.json"))
+    args = _args(
+        args.cwd.parent,
+        config_dir,
+        Path(args.brief),
+        role="bulk",
+        cwd=work,
+        model=",".join(free),
+        max_attempts=2,
+    )
+    assert dispatch.run_dispatch(args, host, _role(config_dir, "bulk")) == 0
+
+    lane_calls = [cmd for cmd in host.captured if cmd and cmd[0] == "claude"]
+    tried = [cmd[cmd.index("--model") + 1] for cmd in lane_calls]
+    assert tried == free, (
+        "the walk must try each named model in the caller's order"
+    )

@@ -5,6 +5,15 @@ queues one, never sleeps and never raises to stop work. Every function here
 computes and returns data. See `spec.md`, section "Advice, never
 enforcement".
 
+That boundary holds for the allowance counters too. `attempts_on` and
+`lanes_in_flight_on` report a count; Selection decides what a count means and
+raises `NoRoute`. The refusal stays in one place, beside every other filter.
+
+Warning: an allowance count here covers this tool's own Dispatches only. A
+Subagent, a plain `claude` session and any other client draw on the same
+credential and are invisible to this file. So a count is a floor on the draw,
+never the provider's ceiling. Every message built from one must say so.
+
 The ledger is one JSON file in the state directory, never inside a
 repository. It records, per Run: the run id, the `cwd`, the pid, the
 state, the role and the accrued cost. A Dispatch's cost accrues from each
@@ -56,6 +65,25 @@ DEFAULT_SOFT_CEILING_SESSION_USD = 20.0
 
 
 @dataclass(frozen=True)
+class Draw:
+    """One Attempt's draw on one Allowance, at one time.
+
+    A Run can draw on several Allowances, because the failover walk moves
+    between Routes. So a draw is recorded per Attempt and never per Run.
+    """
+
+    allowance: str
+    at: float
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"allowance": self.allowance, "at": self.at}
+
+    @staticmethod
+    def from_dict(body: dict[str, Any]) -> "Draw":
+        return Draw(allowance=str(body["allowance"]), at=float(body["at"]))
+
+
+@dataclass(frozen=True)
 class LedgerEntry:
     """One Run's row in the ledger."""
 
@@ -65,6 +93,8 @@ class LedgerEntry:
     state: str
     role: str
     cost_usd: float
+    # Every Attempt this Run made, and which Allowance each one drew on.
+    draws: tuple[Draw, ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -74,6 +104,7 @@ class LedgerEntry:
             "state": self.state,
             "role": self.role,
             "cost_usd": self.cost_usd,
+            "draws": [draw.as_dict() for draw in self.draws],
         }
 
     @staticmethod
@@ -85,6 +116,9 @@ class LedgerEntry:
             state=str(body["state"]),
             role=str(body["role"]),
             cost_usd=float(body.get("cost_usd", 0.0)),
+            draws=tuple(
+                Draw.from_dict(entry) for entry in body.get("draws") or ()
+            ),
         )
 
 
@@ -170,6 +204,7 @@ def record_run(
     def change(entries: dict[str, LedgerEntry]) -> LedgerEntry:
         existing = entries.get(run.run_id)
         cost_usd = existing.cost_usd if existing is not None else 0.0
+        draws = existing.draws if existing is not None else ()
         entry = LedgerEntry(
             run_id=run.run_id,
             cwd=str(run.cwd),
@@ -177,6 +212,7 @@ def record_run(
             state=state,
             role=run.role,
             cost_usd=cost_usd,
+            draws=draws,
         )
         entries[run.run_id] = entry
         return entry
@@ -185,9 +221,17 @@ def record_run(
 
 
 def record_attempt_cost(
-    run_id: str, cost_usd: float, *, state_root: Path | None = None
+    run_id: str,
+    cost_usd: float,
+    *,
+    allowance: str | None = None,
+    at: float | None = None,
+    state_root: Path | None = None,
 ) -> LedgerEntry:
     """Add one Attempt's `total_cost_usd` to a Run's accrued cost.
+
+    Name the Allowance the Attempt drew on, and the time it drew, so a later
+    Dispatch can count draws per credential. Omit both to record cost alone.
 
     Create the row when none exists. This ledger carries advice, and advice
     must never stop a Dispatch. A Run whose row was pruned, or which a
@@ -204,7 +248,12 @@ def record_attempt_cost(
                 role="",
                 cost_usd=0.0,
             )
-        updated = replace(current, cost_usd=current.cost_usd + cost_usd)
+        draws = current.draws
+        if allowance is not None and at is not None:
+            draws = draws + (Draw(allowance=allowance, at=at),)
+        updated = replace(
+            current, cost_usd=current.cost_usd + cost_usd, draws=draws
+        )
         entries[run_id] = updated
         return updated
 
@@ -227,6 +276,54 @@ def lanes_in_flight(host: Host, *, state_root: Path | None = None) -> int:
         if runs.is_in_flight(run_dir, host):
             count += 1
     return count
+
+
+def lanes_in_flight_on(
+    host: Host, allowance: str, *, state_root: Path | None = None
+) -> int:
+    """Count Lanes in flight whose most recent Attempt drew on this Allowance.
+
+    Reads the last draw, not every draw. A Run that failed over from one
+    Allowance to another holds the second one now, and only the second one is
+    occupied.
+
+    Warning: this counts this tool's Dispatches only. See the module docstring.
+    """
+    entries = load_ledger(state_root)
+    root = runs.runs_root(state_root)
+    count = 0
+    for entry in entries.values():
+        if not entry.draws or entry.draws[-1].allowance != allowance:
+            continue
+        run_dir = root / entry.run_id
+        if not run_dir.exists():
+            continue
+        if runs.is_in_flight(run_dir, host):
+            count += 1
+    return count
+
+
+def attempts_on(
+    host: Host,
+    allowance: str,
+    window_seconds: float,
+    *,
+    state_root: Path | None = None,
+) -> int:
+    """Count Attempts made on this Allowance inside the window.
+
+    The window ends now and runs back `window_seconds`. Reads every draw, not
+    only the last: each Attempt drew once, whether the walk stayed or moved on.
+
+    Warning: this counts this tool's Dispatches only. See the module docstring.
+    """
+    floor = host.now() - window_seconds
+    return sum(
+        1
+        for entry in load_ledger(state_root).values()
+        for draw in entry.draws
+        if draw.allowance == allowance and draw.at >= floor
+    )
 
 
 def mark_abandoned(

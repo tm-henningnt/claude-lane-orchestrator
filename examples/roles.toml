@@ -17,6 +17,46 @@
 #              accept free and flat_rate only. `metered`, `passthrough` and
 #              `unknown` must each be named: real or unknown money is never
 #              inherited. See ADR 0006.
+#
+# exclude_allowances
+#              Allowances this Role never draws on. An Allowance is the
+#              credential a draw bills to, and Cost Basis cannot express one:
+#              two seats with one vendor read the same basis and hold two
+#              separate ceilings. See ADR 0008.
+# allowance_caps
+#              per-Allowance limits, one nested table each. See the bulk Role.
+# requires_capabilities
+#              capabilities every Route must state, such as tool_use, vision or
+#              structured_output. Guidance reports them per model, and a Route
+#              the operator declared may state none at all.
+# fair_use_allowances
+#              fair-use Allowances this Role may reach. Guidance marks an
+#              Allowance `fair_use` when it is unmetered with no number stating
+#              the line, and Selection never fails over into one. Cost Basis
+#              cannot protect it: such a host is truthfully `flat_rate`, because
+#              that is who bills. Name it here to use it, then pace the work.
+
+# Warning: read `allowance_source` before you name an Allowance here.
+#
+# Guidance names the credential per Route, in the forms `provider:<id>`,
+# `pool:<name>`, `credential:<VARIABLE>` and `alias:<alias>`. Use the whole
+# string as a key and never parse inside it.
+#
+# A key reading `allowance_source: provider_id` comes from an older proxy that
+# publishes none. It names a provider, not a credential, so it collapses every
+# declared Route into one bucket. Measured 2026-07-28 against such a proxy:
+# excluding that bucket took an ordinary Role from 58 Routes to 42 and removed
+# two subscription seats along with the host it was meant to protect. With the
+# key published, refusing that host costs 4 Routes of 70.
+#
+# Run `lane dispatch --dry-run` and read the `allowances` rollup before you
+# commit an exclusion. See ADR 0008.
+
+# Warning: an allowance cap counts this tool's own Dispatches only.
+#
+# A Subagent, a plain `claude` session and any other client draw on the same
+# credential and are invisible to the ledger. So a cap is a cap on `lane`, never
+# the provider's ceiling, and a cap that is not reached does not prove headroom.
 
 # Warning: needs_width costs reach. Only some Routes carry a Wide Alias, so
 # a width requirement discards most candidates and makes "no route" likely.
@@ -52,3 +92,17 @@ prefer = "free"
 # Zero marginal cost only. `--prefer` is a sort, not a filter, so without this
 # a failover walk can reach a paid Route while free Routes sit untried.
 cost_bases = ["free", "flat_rate"]
+# Guidance marks a fair-use host `fair_use`, and Selection already refuses to
+# fail over into one, so this Role needs no exclusion to stay off it. Exclude an
+# Allowance here only to keep off one that is NOT fair-use — a metered account,
+# or a seat you are saving for other work. Use the key `lane dispatch --dry-run`
+# reports; the forms are `provider:<id>`, `pool:<name>`, `credential:<VARIABLE>`
+# and `alias:<alias>`.
+exclude_allowances = ["<an-allowance-to-save-for-other-work>"]
+
+  # A cap on one Allowance this Role may still use. `max_attempts` needs a
+  # `window`: a count with no window never clears, so it would refuse forever.
+  [roles.bulk.allowance_caps."<a-metered-or-capped-allowance>"]
+  max_concurrency = 2
+  max_attempts = 40
+  window = "24h"

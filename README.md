@@ -81,9 +81,10 @@ Lanes, so discover them rather than assume them.
 `lane` asks Guidance for that Role's axis and walks the callable Routes. Failover
 is automatic.
 
-**A proxy Lane where you name the model.** Add `--model <alias>`. Nothing is
-scored, because you chose. `lane` checks Guidance still offers that Alias, then
-dispatches once.
+**A proxy Lane where you name the model.** Add `--model <alias>`, or
+`--model a,b,c` for a chain in your own failover order. Nothing is scored,
+because you chose. `lane` checks Guidance still offers each Alias, then walks
+the chain. One named model that fails a guard refuses the whole Dispatch.
 
 **A direct Lane.** A Profile whose `kind` is `direct` reaches one provider
 without the proxy. Guidance has never heard of its models, so `--model` is
@@ -346,6 +347,22 @@ single_pass = false
 cost_bases = ["free", "flat_rate"]
 ```
 
+A Role can also guard an Allowance, which is the credential a draw bills to, and
+require a capability:
+
+```
+[roles.bulk]
+axis = "coding"
+exclude_allowances = ["<an-allowance-to-save-for-other-work>"]
+fair_use_allowances = ["<a-fair-use-allowance-you-accept>"]
+requires_capabilities = ["tool_use"]
+
+  [roles.bulk.allowance_caps."<a-capped-allowance>"]
+  max_concurrency = 2
+  max_attempts = 40
+  window = "24h"
+```
+
 `~/.config/claude-lanes/profiles.toml` declares the Profile registry. Each entry
 states its `kind`, which says where the model list comes from:
 
@@ -422,6 +439,51 @@ you decide the work is worth the money. See
 `litellm-maintainer entitlements --json` for what is withheld and when it
 refills.
 
+## Warning: a Role decides which allowance a Dispatch may drain
+
+Cost Basis answers "may I spend?". It does not answer "which credential does this
+drain?". When every paid Route is a flat-rate subscription, the limit is headroom
+per credential rather than money.
+
+An Allowance is the credential a draw bills to. Two subscriptions with one vendor
+are two Allowances, and one running dry says nothing about the other. Guidance
+names it per Route in the forms `provider:<id>`, `pool:<name>`,
+`credential:<VARIABLE>` and `alias:<alias>`; use the whole string as a key. A
+Role may refuse an Allowance with `exclude_allowances`, and cap one with
+`allowance_caps`. A Dispatch may pin one with `--allowance`.
+
+Cost Basis cannot express this on its own. Two seats with one vendor report the
+same basis and hold two separate ceilings.
+
+### Warning: `fair_use: true` means name it, do not fail over into it
+
+Guidance marks an Allowance `fair_use` when it is unmetered under a clause with
+no number stating the line. Its `cost_basis` still reads what bills it, usually
+`flat_rate`, because that is truthful about the money — so Cost Basis cannot
+protect it. `lane` drops such a Route unless the Dispatch names the Allowance,
+in the Role's `fair_use_allowances`, with `--allow-fair-use`, or by pinning it
+with `--allowance`. The guard holds in Model mode too.
+
+### Warning: `allowance_source: provider_id` means the key is coarse
+
+An older proxy publishes no allowance key, so `lane` falls back to
+`provider_id`. That names a provider and not a credential, and it collapses
+every declared Route into one bucket.
+
+Measured 2026-07-28 against such a proxy: excluding that bucket took an ordinary
+Role from 58 Routes to 42, and removed two subscription seats along with the
+host it was meant to protect. With the key published, refusing that host costs 4
+Routes of 70. Run `lane dispatch --dry-run` and read the `allowances` rollup
+first.
+
+### Warning: an allowance cap counts this tool's Dispatches only
+
+A Subagent, a plain `claude` session and any other client draw on the same
+credential and are invisible to `lane`. So a cap is a cap on `lane`, never the
+provider's ceiling, and a cap that is not reached does not prove headroom.
+
+See `docs/adr/0008-an-allowance-is-the-unit-of-scarcity.md`.
+
 ## Warning: read `status`, not the exit code
 
 `lane dispatch` exits 0 whenever the Dispatch ran, even when the Lane failed
@@ -466,6 +528,47 @@ Name the model yourself, and state a window the tool cannot read:
 lane dispatch --role planner --brief brief.md --cwd . --model <a-model-id> --max-context 983616
 ```
 
+Name a chain instead, in your own failover order:
+
+```
+lane dispatch --role planner --brief brief.md --cwd . --model <first>,<second>,<third>
+```
+
+Check which Route would serve, and which credential it would draw on, without
+launching anything:
+
+```
+lane dispatch --role bulk --brief brief.md --dry-run
+```
+
+It reports the resolved Route, a rollup per Allowance, and the next few Routes in
+the failover order. It states no allowance headroom, because nothing `lane` reads
+knows any.
+
+Keep a bulk batch off one allowance, or hold it to two concurrent Lanes:
+
+```
+lane dispatch --role bulk --brief brief.md --cwd . --exclude-allowance <an-allowance>
+lane dispatch --role bulk --brief brief.md --cwd . --max-concurrency <an-allowance>=2
+```
+
+Reach a fair-use host, which Selection never fails over into:
+
+```
+lane dispatch --role bulk --brief brief.md --cwd . --allow-fair-use <an-allowance>
+```
+
+Require a capability the work needs. Guidance states one per model, so this
+drops any Route that does not state every one:
+
+```
+lane dispatch --role reviewer --brief brief.md --cwd . --requires-capability vision
+```
+
+Check the cost of that filter before you rely on it. Measured 2026-07-28:
+requiring `vision` took one Role from 58 Routes to 32 and the free pool from 22
+to 6, and it changed which Route came first.
+
 List the Lanes this machine has, and what each will accept:
 
 ```
@@ -475,6 +578,12 @@ lane profiles
 It returns one entry per Lane, with its `kind`, its declared `models` where it
 has them, and `selects_model` — either `role or caller`, or `caller` when
 `--model` is required. Read it when you plan; it reports static configuration.
+
+Each declared model reports `cost_basis_source: "operator"`. Compare a basis only
+against another from the same source: Guidance can report a different basis for an
+Alias of the same name, and both are right. They describe two Routes to one model,
+and the strings coincide because the proxy mints passthrough Aliases matching the
+real model ids. See `docs/adr/0007-two-ways-to-choose-a-model.md`.
 
 Allow one Dispatch to spend on metered capacity:
 

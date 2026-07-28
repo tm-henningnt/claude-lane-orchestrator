@@ -67,11 +67,14 @@ It returns one entry per Lane:
 
 ```json
 {
-  "lane-proxy":  { "kind": "proxy",  "models": [], "selects_model": "role or caller" },
+  "lane-proxy":  { "kind": "proxy",  "models": [], "allowance": null,
+                   "selects_model": "role or caller" },
   "lane-<prov>": { "kind": "direct", "selects_model": "caller",
+                   "allowance": "lane-<prov>",
                    "models": [ { "id": "<a-model-id>",
                                  "context_tokens": 983616,
-                                 "cost_basis": "flat_rate" } ] }
+                                 "cost_basis": "flat_rate",
+                                 "cost_basis_source": "operator" } ] }
 }
 ```
 
@@ -91,15 +94,29 @@ budget the narrow default unless you pass `--max-context`.
 `cost_basis` says what spending there means. Check it against the Role you plan
 to use: a Role refuses a Cost Basis it does not list, before anything launches.
 
+`cost_basis_source` reads `operator` on every declared model. Compare a basis
+only against another from the same source. Guidance can report a different basis
+for an Alias of the same name, and both are right: they describe two Routes to
+one model, and the strings coincide because the proxy mints passthrough Aliases
+matching the real model ids. That difference is never an error to chase.
+
+`allowance` names the credential a direct Lane bills to. It is null for a proxy
+Lane, because Guidance answers that per Route.
+
 **A proxy Lane in Role mode.** Pass `--role` and no model. `lane` asks Guidance
 for that Role's axis, then walks the callable Routes in Guidance order. It
-filters on Cost Basis, then width, then minimum context. Failover is automatic.
-A Role's `prefer` re-sorts by cost tier; nothing else changes the order.
+filters on Cost Basis, then the Allowance, then capabilities, then width, then
+minimum context. Failover is automatic. A Role's `prefer` re-sorts by cost tier;
+nothing else changes the order.
 
-**A proxy Lane in Model mode.** Pass `--role` and `--model <alias>`. Nothing is
-scored: you chose. `lane` checks Guidance still offers that Alias and that the
-Role permits its Cost Basis, then dispatches once. There is no failover, because
-there is no order to walk.
+**A proxy Lane in Model mode.** Pass `--role` and `--model <alias>`, or
+`--model a,b,c` for a chain in your own failover order. Nothing is scored: you
+chose. `lane` checks Guidance still offers each Alias and that the Role permits
+each Cost Basis, then walks the chain.
+
+One named model that fails a guard refuses the whole Dispatch, naming the model.
+That is deliberate: a chain that silently shrank would make you read a walk over
+two Routes as a walk over three.
 
 **A direct Lane.** A Profile whose `kind` is `direct` talks to one provider
 without the proxy. Guidance has never heard of its models, so `--model` is
@@ -158,6 +175,118 @@ The `[1m]` suffix is a harness convention, not a proxy invention. The harness re
 it from the model name and widens the budget whatever endpoint answers, so it
 works on a direct Profile too. Measured 2026-07-27: a session straight to
 Anthropic, on a model id ending in that suffix, held a 1,000,000-token window.
+
+## Which of your allowances a Dispatch draws on
+
+Cost Basis answers "may I spend?". It does not answer "which credential does this
+drain?". When every paid Route is a flat-rate subscription, the second question
+is the one that matters: the limit is headroom per credential, not money.
+
+An **Allowance** is the credential a draw bills to. Two subscriptions with one
+vendor are two Allowances, and one running dry says nothing about the other.
+
+`lane` reports one per Route and per Attempt, with `allowance_source` beside it.
+
+Guidance names it per Route since 2026-07-28. The forms are `provider:<id>`,
+`pool:<name>`, `credential:<VARIABLE>` and `alias:<alias>`. Use the whole string
+as a key and never parse inside it. Two Routes sharing one share one ceiling.
+
+| `allowance_source` | What the key is |
+| --- | --- |
+| `guidance` | A credential. Act on it. This is the normal case. |
+| `profile` | A direct Lane, which is one credential. Act on it. |
+| `provider_id` | An older proxy that publishes no key. Read below. |
+
+### Warning: `provider_id` means the key is coarse
+
+A key from `provider_id` names a provider, not a credential, so it collapses
+every Route the operator declared into one bucket, and excluding that bucket
+excludes every credential inside it. Measured 2026-07-28 against a proxy that
+predated the field: excluding it took an ordinary Role from 58 Routes to 42 and
+removed two subscription seats along with the host it was meant to protect. With
+the key published, refusing that host costs 4 Routes of 70 and both seats
+survive.
+
+Read the `allowances` rollup in a dry run before you commit an exclusion.
+
+### Warning: `fair_use: true` means name it, do not fail over into it
+
+A fair-use Allowance is unmetered under a clause with no number stating the
+line. Its `cost_basis` still reads what bills it, usually `flat_rate`, because
+that is truthful about the money — so Cost Basis cannot protect it and reading
+money alone will make a refusal here look like a mistake.
+
+`lane` drops such a Route unless you name the Allowance, exactly as `metered`
+and `passthrough` must each be named. Name it with `--allow-fair-use <id>`, or
+pin it with `--allowance <id>`. Naming holds in Model mode too: `--model` on a
+fair-use host is refused until you name the Allowance, because you can know you
+want the model without knowing the host is fair-use.
+
+Then pace the work. A fair-use host has a line; nothing states where.
+
+### The three levers
+
+- `--exclude-allowance a,b` — never draw on these. Use it to keep a bulk batch
+  off a capped provider that Cost Basis cannot single out.
+- `--allow-fair-use a,b` — reach a fair-use Allowance this Dispatch names.
+- `--allowance <id>` — draw on this one only. Failover still walks the remaining
+  Routes inside it, so pinning costs you nothing.
+- `--max-concurrency <id>=N` — hold at most N Lanes on one Allowance. Repeatable.
+
+`lane` never spreads load across Allowances by itself. Choosing which credential
+to drain is a decision across your queued tasks, and you hold that plan; `lane`
+sees one Dispatch. Pin the Allowance yourself when you want the draw spread.
+
+### Warning: an allowance cap counts `lane` Dispatches only
+
+A Subagent, a plain `claude` session and any other client draw on the same
+credential and are invisible to `lane`. So a cap that is not reached does not
+prove headroom, and a count is a floor on the real draw rather than the
+provider's ceiling.
+
+Never pace a plan against one of these numbers as if it were authoritative. Read
+`litellm-maintainer entitlements --json` for what is withheld and when it
+refills.
+
+## Check a Dispatch before you launch it
+
+`lane dispatch --role <r> --brief <path> --dry-run` runs Selection and stops. It
+writes no Run, launches nothing and spends nothing.
+
+Read four things:
+
+- `resolved` — the Route that would serve, with its Allowance, both rates, its
+  score and the window it would hold.
+- `allowances` — a rollup: how many Routes each credential holds, and where in
+  the failover order each one first appears. This is the answer to "which of my
+  allowances would this draw on?".
+- `failover` — the next few Routes. `failover_not_shown` counts the rest, so a
+  truncated list never reads as the whole order.
+- `no_route`, when Selection emptied the list. A dry run reports it rather than
+  raising, so the same reading applies.
+
+### Warning: a rate with `rate_is_list_price` true is a burn rate, never a bill
+
+On a flat-rate Route the rate states the relative draw on capacity you already
+paid for. Rank on it; never sum it into a total. `rate_source` says where the
+figure came from: `feed`, `reference` (another vendor's price for the same model)
+or `operator`.
+
+A dry run reports no allowance headroom, and it cannot. Nothing `lane` reads
+knows how much of a credential remains.
+
+## Requiring a capability
+
+Guidance states a capability list per model. `--requires-capability tool_use,vision`
+drops a Route that does not state every one, and a `no_route` with
+`filter: capabilities` names the one that was missing.
+
+Use it when the work needs a specific strength no axis score captures. Measured
+2026-07-28: requiring `vision` and `structured_output` took an ordinary Role from
+58 Routes to 19, and changed which Route came first.
+
+A Route the operator declared may state no capability at all, so a requirement
+can discard a model that in fact has it. Prefer an axis when an axis will do.
 
 ## 2. How to write a Briefing
 
@@ -252,14 +381,33 @@ Bulk content, such as the full diff, sits on disk behind the `paths`
 field. Read a file there only when the summary in the JSON is not enough
 to decide.
 
+Each Attempt also carries a `route` block: the Allowance it drew on,
+`allowance_source`, both rates, `rate_source`, `rate_is_list_price`, the score and
+`score_source`. Read it to attribute burn to a credential. A dollar total alone
+cannot tell you which allowance you drained.
+
 ### A `no_route` result asks you to replan, not to retry
 
 It carries the facts for that. `withdrawn` lists every Route that went, with
 its reason. `earliest_refill_at` says when the soonest one returns.
 `removed_last_run` names Aliases the proxy no longer serves at all.
+`offered_allowances` and `dropped` say which credentials were on offer and what
+each would have drawn.
 
 Use those to invalidate the *other* work you queued against the same capacity.
 A withdrawal that broke this Dispatch has probably broken your next three.
+
+Read `filter` first. It names what emptied the list:
+
+| `filter` | What to do |
+| --- | --- |
+| `cost_basis` | Free capacity is gone. Wait for a refill, or widen with `--cost-basis`. |
+| `allowance` | Nothing affordable sits on the Allowance you pinned. Pin another. |
+| `allowance_excluded` | Every affordable Route is on an Allowance the Role bars. Check whether the key is coarse. |
+| `allowance_cap` | A cap you set was reached. Wait for the window, or raise it. |
+| `fair_use` | Only a fair-use host is left. Name it, or wait for other capacity. |
+| `capabilities` | No Route states what the Role requires. Drop the requirement or name a model. |
+| `needs_width`, `min_context` | No Route holds the window. See the width warning above. |
 
 ## 5. What each failure class means
 

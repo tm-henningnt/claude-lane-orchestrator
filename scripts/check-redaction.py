@@ -51,6 +51,14 @@ PROVIDERS = (
     "chatgpt",
     "groq",
     "cerebras",
+    # Added 2026-07-28, when the operator added a private inference host and the
+    # proxy began serving three further vendors. The list had none of them, so a
+    # document naming the private host would have committed cleanly into a
+    # public repository. Re-read this list whenever `lane profiles` or Guidance
+    # names a provider it did not name before.
+    "gdm",
+    "minimax",
+    "poolside",
 )
 
 # An Alias this proxy serves looks like `claude-<provider>-<model>`.
@@ -66,7 +74,21 @@ REDACTED_MARKERS = ("<", "provider-", "model-")
 
 ALIAS_PATTERN = re.compile(r"claude-[a-z0-9]+(?:-[a-z0-9.]+){2,}", re.I)
 
-PROVIDER_PATTERN = re.compile("|".join(PROVIDERS), re.I)
+# Warning: a provider name must not match inside an English word.
+#
+# Plain substring matching refused a commit on 2026-07-28 because the word
+# "declined" contains "cline". A false positive here is not harmless: it blocks
+# a commit with a message that says the author leaked a subscription, so the
+# author learns to distrust the check or to reword honest prose around it.
+#
+# `(?<![a-z])` is the fix, and the looser half of a word boundary is deliberate.
+# A trailing `\b` would break the case this exists for: in `qwen3.7-max` the
+# provider is followed by a digit, so `\bqwen\b` never matches. Anchoring only
+# the front keeps `claude-<provider>-<model>` and `<provider><version>` caught,
+# and lets an English word ending in a provider name through.
+PROVIDER_PATTERN = re.compile(
+    "|".join(f"(?<![a-z]){name}" for name in PROVIDERS), re.I
+)
 
 # A price in the shape Guidance reports. ADR 0001 forbids one here.
 PRICE_PATTERN = re.compile(r"\b\d+(?:\.\d+)?\s*(?:usd|dollars?)\s*(?:per|/)\s*1m", re.I)

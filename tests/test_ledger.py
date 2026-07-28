@@ -243,3 +243,97 @@ def test_the_ledger_is_replaced_atomically(
     assert json.loads(path.read_text())  # parses, so it was never truncated
     leftovers = list(path.parent.glob(f"{path.name}.new.*"))
     assert leftovers == [], "a temporary file was left behind"
+
+
+# --- per-Allowance counters -----------------------------------------------
+#
+# These report a count. They never refuse: Selection decides what a count
+# means and raises `NoRoute`. See ADR 0008.
+
+
+def test_a_draw_is_recorded_per_attempt_and_survives_a_reread(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    """A Run can draw on several Allowances, because the walk moves Route."""
+    run = _make_run(host, tmp_path, "20260728-aaaaaa")
+    ledger.record_run(run, pid=None)
+    ledger.record_attempt_cost(run.run_id, 0.10, allowance="seat-one", at=100.0)
+    ledger.record_attempt_cost(run.run_id, 0.20, allowance="seat-two", at=200.0)
+
+    entry = ledger.load_ledger()[run.run_id]
+    assert [draw.allowance for draw in entry.draws] == ["seat-one", "seat-two"]
+    assert [draw.at for draw in entry.draws] == [100.0, 200.0]
+    assert entry.cost_usd == pytest.approx(0.30)
+
+
+def test_recording_a_run_again_keeps_the_draws_it_already_made(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    """Regression shape. `record_run` runs again when a supervisor takes over."""
+    run = _make_run(host, tmp_path, "20260728-bbbbbb")
+    ledger.record_run(run, pid=None)
+    ledger.record_attempt_cost(run.run_id, 0.10, allowance="seat-one", at=100.0)
+    ledger.record_run(run, pid=4321)
+    entry = ledger.load_ledger()[run.run_id]
+    assert [draw.allowance for draw in entry.draws] == ["seat-one"]
+    assert entry.cost_usd == pytest.approx(0.10)
+
+
+def test_attempts_on_counts_inside_the_window_only(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    run = _make_run(host, tmp_path, "20260728-cccccc")
+    ledger.record_run(run, pid=None)
+    now = host.clock
+    ledger.record_attempt_cost(run.run_id, 0.0, allowance="seat", at=now - 10.0)
+    ledger.record_attempt_cost(run.run_id, 0.0, allowance="seat", at=now - 5_000.0)
+    ledger.record_attempt_cost(run.run_id, 0.0, allowance="other", at=now - 10.0)
+
+    assert ledger.attempts_on(host, "seat", 3_600.0) == 1, (
+        "the draw 5000 seconds ago is outside a one-hour window"
+    )
+    assert ledger.attempts_on(host, "seat", 86_400.0) == 2
+    assert ledger.attempts_on(host, "other", 86_400.0) == 1
+    assert ledger.attempts_on(host, "never-drawn", 86_400.0) == 0
+
+
+def test_lanes_in_flight_on_reads_the_last_draw(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    """A Run that failed over holds the Allowance it moved to, not the first."""
+    run = _make_run(host, tmp_path, "20260728-dddddd")
+    _write_meta(run, pid=4100)
+    host.alive_pids.add(4100)
+    ledger.record_run(run, pid=4100)
+    ledger.record_attempt_cost(run.run_id, 0.0, allowance="seat-one", at=100.0)
+    assert ledger.lanes_in_flight_on(host, "seat-one") == 1
+
+    ledger.record_attempt_cost(run.run_id, 0.0, allowance="seat-two", at=200.0)
+    assert ledger.lanes_in_flight_on(host, "seat-one") == 0, (
+        "the first Allowance is no longer occupied by this Run"
+    )
+    assert ledger.lanes_in_flight_on(host, "seat-two") == 1
+
+
+def test_a_dead_lane_is_not_counted_against_an_allowance(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    run = _make_run(host, tmp_path, "20260728-eeeeee")
+    _write_meta(run, pid=4200)
+    ledger.record_run(run, pid=4200)
+    ledger.record_attempt_cost(run.run_id, 0.0, allowance="seat", at=100.0)
+    assert ledger.lanes_in_flight_on(host, "seat") == 0, (
+        "pid 4200 was never alive, so nothing occupies the Allowance"
+    )
+
+
+def test_recording_cost_with_no_allowance_records_no_draw(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    """Cost recording must not require an Allowance. Advice never blocks."""
+    run = _make_run(host, tmp_path, "20260728-ffffff")
+    ledger.record_run(run, pid=None)
+    ledger.record_attempt_cost(run.run_id, 0.50)
+    entry = ledger.load_ledger()[run.run_id]
+    assert entry.draws == ()
+    assert entry.cost_usd == pytest.approx(0.50)

@@ -81,6 +81,23 @@ def test_a_real_dispatch_produces_a_whole_run_directory(
         pytest.skip("no profiles.toml; see the README for one-time setup")
     shutil.copy(profiles_source, config / "profiles.toml")
 
+    # Name the Profile. `lane` refuses to guess between several, and the
+    # operator's registry holds more than one. This test used to omit the flag
+    # and failed with `3 profiles are registered` before it reached a model.
+    #
+    # A direct Profile cannot serve this test: Guidance never scores its models,
+    # so Role mode is impossible there. Find the proxy Profile instead.
+    from lane.config import load_profiles
+
+    proxies = [
+        name
+        for name, profile in load_profiles(config / "profiles.toml").items()
+        if not profile.is_direct
+    ]
+    if not proxies:
+        pytest.skip("no proxy Profile is registered; Role mode needs one")
+    profile_name = proxies[0]
+
     brief = tmp_path / "brief.md"
     brief.write_text(BRIEFING, encoding="utf-8")
 
@@ -92,6 +109,7 @@ def test_a_real_dispatch_produces_a_whole_run_directory(
         [
             str(lane_bin), "dispatch",
             "--role", "bulk",
+            "--profile", profile_name,
             "--brief", str(brief),
             "--cwd", str(seeded_repo),
             "--accept", "python3 -m pytest test_calc.py -q",

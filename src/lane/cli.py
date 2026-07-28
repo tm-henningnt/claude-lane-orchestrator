@@ -63,13 +63,67 @@ def build_parser() -> argparse.ArgumentParser:
             + "; overrides the Role. `unknown` must be named to be used"
         ),
     )
+    dispatch.add_argument(
+        "--allowance",
+        help=(
+            "draw only on this Allowance, the credential a Route bills to. "
+            "Failover still walks the remaining Routes inside it. `lane` never "
+            "spreads load across Allowances by itself: which one to drain is a "
+            "decision across tasks, so the caller makes it. Read "
+            "`allowance_source` in the output before you trust a key"
+        ),
+    )
+    dispatch.add_argument(
+        "--exclude-allowance",
+        help=(
+            "comma-separated Allowances this Dispatch never draws on; "
+            "overrides the Role. Use it to keep a bulk batch off a capped or "
+            "fair-use provider that Cost Basis cannot single out"
+        ),
+    )
+    dispatch.add_argument(
+        "--max-concurrency",
+        action="append",
+        metavar="ALLOWANCE=N",
+        help=(
+            "the most concurrent Lanes to hold on one Allowance; repeatable. "
+            "Counts this tool's own Dispatches only, so it caps `lane` and "
+            "never the provider"
+        ),
+    )
+    dispatch.add_argument(
+        "--allow-fair-use",
+        help=(
+            "comma-separated fair-use Allowances this Dispatch may reach; "
+            "overrides the Role. Guidance marks an Allowance `fair_use` when it "
+            "is unmetered with no number stating the line, and Selection never "
+            "fails over into one. Naming it is the point: pace bulk work there. "
+            "`--allowance` names one too"
+        ),
+    )
+    dispatch.add_argument(
+        "--requires-capability",
+        help=(
+            "comma-separated capabilities every Route must state, such as "
+            "tool_use or vision; overrides the Role"
+        ),
+    )
     dispatch.add_argument("--permission-mode", default="bypassPermissions")
     dispatch.add_argument("--profile")
     dispatch.add_argument(
         "--model",
         help=(
-            "name the model yourself instead of letting a Role pick it. "
-            "Required for a direct Profile, which Guidance cannot score"
+            "name the model yourself instead of letting a Role pick it, as one "
+            "id or a comma-separated chain in failover order. Required for a "
+            "direct Profile, which Guidance cannot score"
+        ),
+    )
+    dispatch.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=(
+            "resolve the Route and print what it would draw. Writes no Run and "
+            "launches nothing"
         ),
     )
     dispatch.add_argument(
@@ -171,11 +225,21 @@ def _run(
         payload = {
             name: {
                 "kind": profile.kind,
+                # A direct Profile is one credential, so its name is the
+                # Allowance a Dispatch there draws on. A proxy Profile reaches
+                # many, so Guidance names one per Route instead.
+                "allowance": profile.name if profile.is_direct else None,
                 "models": [
                     {
                         "id": model.id,
                         "context_tokens": model.context_tokens,
                         "cost_basis": model.cost_basis,
+                        # Warning: this basis is the operator's declaration for
+                        # this endpoint. Guidance can report a different basis
+                        # for an Alias of the same name, and both are right:
+                        # they describe two Routes to one model. Never treat the
+                        # difference as an error. See ADR 0007.
+                        "cost_basis_source": "operator",
                     }
                     for model in profile.models
                 ],

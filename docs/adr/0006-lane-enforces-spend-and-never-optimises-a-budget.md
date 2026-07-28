@@ -94,6 +94,38 @@ A Route whose cost nobody knows cannot be reviewed against a budget. So the
 default excludes it, and a Role must name `unknown` to reach one. This is the
 one case where refusing the work is plainly better than doing it.
 
+## Amendment, 2026-07-28: an Allowance guard enforces; it still does not schedule
+
+An orchestrating agent asked `lane` to round-robin across two subscription seats
+with one vendor, so a fan-out would spread its draw. That is refused, and the
+line this record draws is why.
+
+Spreading load is a decision across tasks. It needs to know which tasks are
+queued, which matter most, and which allowance refills soonest. `lane` sees one
+Dispatch. Reordering a Candidate list to spread a draw would make this tool a
+scheduler, competing with the orchestrator that already holds the plan.
+
+So the split is unchanged, and one column gains a row.
+
+| Who | Owns |
+| --- | --- |
+| `litellm-maintainer entitlements` | Budget state, per provider |
+| The orchestrator | The plan, including which Allowance each task draws on |
+| `lane` | One Dispatch under the declared constraint, and an honest report |
+
+What `lane` gained is enforcement, not optimisation. A Role may refuse an
+Allowance, hold one to N concurrent Lanes, or hold one to N Attempts in a
+window. `--allowance` pins the Allowance the caller chose, and Selection keeps
+every Route inside it so failover still walks. Each of those refuses; none
+chooses.
+
+Nothing re-sorts a Candidate list. Guidance order is still failover order.
+
+Cost Basis alone could not express the constraint that prompted this. A fair-use
+host and a subscription seat both report `flat_rate`, so a Role accepting the
+basis accepted the host. See ADR 0008, and read its warning on the coarse key
+before acting on any Allowance name.
+
 ## Consequences
 
 Work stops when a Role's Cost Bases are all withheld. That is the intended

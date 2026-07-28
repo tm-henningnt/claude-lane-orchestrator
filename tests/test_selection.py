@@ -6,21 +6,32 @@ These tests guard ADR 0005's three-row table and the absolute rule:
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 
 import pytest
 
-from lane.config import NARROW_BUDGET, Role
+from lane.config import NARROW_BUDGET, AllowanceCap, Role
 from lane.guidance import GuidanceAnswer, Route, parse_guidance
 from pathlib import Path
 
-from lane.config import Profile
+from lane import ledger, runs
+from tests.conftest import (
+    FakeHost,
+    guidance_document,
+    guidance_route,
+    guidance_row,
+)
+
+from lane.config import DeclaredModel, Profile
 from lane.selection import (
     candidate_for_named_model,
+    candidates_for_named_models,
     Candidate,
     NoRoute,
     build_candidate,
     candidate_at,
+    describe_candidate,
     holdable_window,
     select_candidates,
 )
@@ -56,7 +67,7 @@ def _route(
 
 def _answer(routes: list[Route], *, axis: str = "coding") -> GuidanceAnswer:
     return GuidanceAnswer(
-        schema_version="2.0",
+        schema_version="3.0",
         axis=axis,
         derived_at="2026-07-27T00:00:00Z",
         warnings=(),
@@ -259,6 +270,10 @@ def _role_with(
     min_context: int | None = None,
     needs_width: bool = False,
     single_pass: bool = False,
+    exclude_allowances: tuple[str, ...] = (),
+    allowance_caps: tuple[AllowanceCap, ...] = (),
+    requires_capabilities: tuple[str, ...] = (),
+    fair_use_allowances: tuple[str, ...] = (),
 ) -> Role:
     return Role(
         name="spender",
@@ -267,6 +282,10 @@ def _role_with(
         min_context=min_context,
         needs_width=needs_width,
         single_pass=single_pass,
+        exclude_allowances=exclude_allowances,
+        allowance_caps=allowance_caps,
+        requires_capabilities=requires_capabilities,
+        fair_use_allowances=fair_use_allowances,
     )
 
 
@@ -299,35 +318,20 @@ def test_no_route_names_the_cost_basis_filter() -> None:
     An inline document keeps this deterministic: the real fixture offers every
     Cost Basis, so no request to it can empty the list on cost alone.
     """
-    document = {
-        "schema_version": "2",
-        "axis": "coding",
-        "derived_at": "2026-07-27T00:00:00+00:00",
-        "warnings": [],
-        "client_advisory": {"removed_last_run": []},
-        "rows": [
-            {
-                "canonical_model_id": "vendor-a/model-1",
-                "display_name": "Model 1",
-                "score": 50.0,
-                "callable_now": True,
-                "routes": [
-                    {
-                        "alias": "claude-<provider>-<model>",
-                        "wide_alias": None,
-                        "context_tokens": 200000,
-                        "available": True,
-                        "cost_basis": "metered",
-                        "entitlement": "per_model",
-                        "provider_id": "provider-a",
-                        "offering_id": "provider-a:model-1",
-                        "reason": None,
-                        "refills_at": None,
-                    }
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "claude-<provider>-<model>",
+                        "provider-a",
+                        cost_basis="metered",
+                    )
                 ],
-            }
-        ],
-    }
+            )
+        ]
+    )
     answer = parse_guidance(document)
     with pytest.raises(NoRoute) as caught:
         select_candidates(answer, _role_with(("free", "flat_rate")))
@@ -523,4 +527,550 @@ def test_a_declared_wide_id_is_its_own_wide_alias(tmp_path: Path) -> None:
     assert candidate.window == 1_000_000
     assert candidate.env == {}, (
         "a model that is already wide must not lose compaction to the pair"
+    )
+
+
+# --- the allowance guard --------------------------------------------------
+
+
+def _two_allowances() -> GuidanceAnswer:
+    """One row offering the same model on two Allowances, cheapest first."""
+    return parse_guidance(
+        guidance_document(
+            [
+                guidance_row(
+                    "model-1",
+                    [
+                        guidance_route("route-on-a", "provider-a"),
+                        guidance_route("route-on-b", "provider-b"),
+                    ],
+                )
+            ]
+        )
+    )
+
+
+def test_an_excluded_allowance_is_never_a_candidate() -> None:
+    """Cost Basis cannot single out a fair-use host from a subscription seat.
+
+    Both read `flat_rate`, so a Role that accepts the basis accepts the host.
+    That is the gap this filter closes. See ADR 0008.
+    """
+    answer = _two_allowances()
+    candidates = select_candidates(
+        answer, _role_with(("free",), exclude_allowances=("provider:provider-b",))
+    )
+    assert [c.alias for c in candidates] == ["route-on-a"]
+
+
+def test_excluding_every_allowance_names_the_filter_and_warns_on_the_key() -> None:
+    answer = _two_allowances()
+    with pytest.raises(NoRoute) as caught:
+        select_candidates(
+            answer,
+            _role_with(("free",), exclude_allowances=("provider:provider-a", "provider:provider-b")),
+        )
+    record = caught.value.as_dict()
+    assert record["filter"] == "allowance_excluded"
+    assert record["offered_allowances"] == ["provider:provider-a", "provider:provider-b"]
+    assert record["filter"] == "allowance_excluded"
+
+
+def test_a_pinned_allowance_keeps_only_its_routes_and_keeps_failover() -> None:
+    """Pinning is not the same as Model mode.
+
+    Model mode used to be the only way to choose the Allowance, and it
+    dispatched once. Pinning keeps every Route inside the Allowance, so the walk
+    survives a refusal.
+    """
+    answer = parse_guidance(
+        guidance_document(
+            [
+                guidance_row(
+                    "model-1",
+                    [
+                        guidance_route("first-on-a", "provider-a"),
+                        guidance_route("route-on-b", "provider-b"),
+                        guidance_route("second-on-a", "provider-a"),
+                    ],
+                )
+            ]
+        )
+    )
+    candidates = select_candidates(
+        answer, _role_with(("free",)), allowance="provider:provider-a"
+    )
+    assert [c.alias for c in candidates] == ["first-on-a", "second-on-a"]
+
+
+def test_pinning_an_allowance_nothing_offers_names_it() -> None:
+    answer = _two_allowances()
+    with pytest.raises(NoRoute) as caught:
+        select_candidates(answer, _role_with(("free",)), allowance="provider:provider-z")
+    assert caught.value.as_dict()["filter"] == "allowance"
+    assert "provider:provider-z" in str(caught.value)
+
+
+def test_a_required_capability_a_route_does_not_state_drops_it() -> None:
+    answer = parse_guidance(
+        guidance_document(
+            [
+                guidance_row(
+                    "model-blind",
+                    [guidance_route("no-vision", "provider-a")],
+                    capabilities=("chat", "tool_use"),
+                ),
+                guidance_row(
+                    "model-seeing",
+                    [guidance_route("has-vision", "provider-b")],
+                    capabilities=("chat", "tool_use", "vision"),
+                ),
+            ]
+        )
+    )
+    candidates = select_candidates(
+        answer, _role_with(("free",), requires_capabilities=("vision",))
+    )
+    assert [c.alias for c in candidates] == ["has-vision"]
+
+    with pytest.raises(NoRoute) as caught:
+        select_candidates(
+            answer, _role_with(("free",), requires_capabilities=("telepathy",))
+        )
+    assert caught.value.as_dict()["filter"] == "capabilities"
+
+
+def test_money_is_filtered_before_the_allowance() -> None:
+    """Order matters. A Route the Role may not spend on is never a Candidate.
+
+    Were the allowance filter first, an excluded-allowance refusal could name a
+    Route the Role could never have used anyway.
+    """
+    answer = parse_guidance(
+        guidance_document(
+            [
+                guidance_row(
+                    "model-1",
+                    [
+                        guidance_route(
+                            "paid-on-a", "provider-a", cost_basis="metered"
+                        ),
+                        guidance_route("free-on-b", "provider-b"),
+                    ],
+                )
+            ]
+        )
+    )
+    with pytest.raises(NoRoute) as caught:
+        select_candidates(
+            answer, _role_with(("free",), exclude_allowances=("provider:provider-b",))
+        )
+    record = caught.value.as_dict()
+    assert record["filter"] == "allowance_excluded"
+    assert record["offered_allowances"] == ["provider:provider-b"], (
+        "the metered Route on provider-a was dropped on money first, so the"
+        " allowance refusal must not offer it as an alternative"
+    )
+
+
+def test_a_dropped_candidate_reports_its_rate_and_where_the_rate_came_from(
+    guidance_doc: dict[str, object],
+) -> None:
+    """A caller replanning needs to know what each dropped Route would draw."""
+    answer = parse_guidance(guidance_doc)
+    with pytest.raises(NoRoute) as caught:
+        select_candidates(answer, _role_with(("free",), min_context=99_000_000))
+    dropped = caught.value.as_dict()["dropped"]
+    assert isinstance(dropped, list) and dropped
+    first = dropped[0]
+    assert set(
+        (
+            "alias",
+            "allowance",
+            "allowance_source",
+            "cost_basis",
+            "output_usd_per_1m_tokens",
+            "rate_source",
+            "rate_is_list_price",
+            "score",
+            "score_source",
+        )
+    ) <= set(first)
+
+
+def test_a_direct_profile_is_one_allowance_named_by_the_profile() -> None:
+    """A direct Profile holds one credential, so its name is a true key."""
+    profile = Profile(
+        name="lane-direct",
+        path=Path("/tmp/does-not-matter"),
+        kind="direct",
+        models=(DeclaredModel(id="a-model", context_tokens=300_000, cost_basis="flat_rate"),),
+    )
+    candidate = candidate_for_named_model(
+        model_id="a-model",
+        role=_role_with(("flat_rate",)),
+        profile=profile,
+        answer=None,
+    )
+    assert candidate.route.allowance == "lane-direct"
+    assert candidate.route.allowance_source == "profile"
+
+
+def test_a_named_model_on_an_excluded_allowance_is_refused() -> None:
+    """Naming a model bypasses scoring, never a guard."""
+    answer = _two_allowances()
+    with pytest.raises(NoRoute) as caught:
+        candidate_for_named_model(
+            model_id="route-on-b",
+            role=_role_with(("free",), exclude_allowances=("provider:provider-b",)),
+            profile=Profile(name="lane-proxy", path=Path("/tmp/x")),
+            answer=answer,
+        )
+    assert caught.value.as_dict()["filter"] == "allowance_excluded"
+
+
+# --- the model chain -----------------------------------------------------
+
+
+def test_a_named_chain_keeps_the_callers_order() -> None:
+    answer = _two_allowances()
+    candidates = candidates_for_named_models(
+        model_ids=["route-on-b", "route-on-a"],
+        role=_role_with(("free",)),
+        profile=Profile(name="lane-proxy", path=Path("/tmp/x")),
+        answer=answer,
+    )
+    assert [c.alias for c in candidates] == ["route-on-b", "route-on-a"], (
+        "the caller stated the failover order; nothing here re-sorts it"
+    )
+
+
+def test_one_bad_member_refuses_the_whole_chain() -> None:
+    """A caller that named three models and got two has lost what it needed."""
+    answer = _two_allowances()
+    with pytest.raises(NoRoute) as caught:
+        candidates_for_named_models(
+            model_ids=["route-on-a", "never-served"],
+            role=_role_with(("free",)),
+            profile=Profile(name="lane-proxy", path=Path("/tmp/x")),
+            answer=answer,
+        )
+    assert "never-served" in str(caught.value)
+    assert caught.value.as_dict()["filter"] == "model_not_offered"
+
+
+def test_a_repeated_model_is_refused() -> None:
+    answer = _two_allowances()
+    with pytest.raises(NoRoute) as caught:
+        candidates_for_named_models(
+            model_ids=["route-on-a", "route-on-a"],
+            role=_role_with(("free",)),
+            profile=Profile(name="lane-proxy", path=Path("/tmp/x")),
+            answer=answer,
+        )
+    assert caught.value.as_dict()["filter"] == "model_repeated"
+
+
+def test_describe_candidate_marks_a_burn_rate_as_a_burn_rate() -> None:
+    """A flat-rate rate states relative draw, never a bill.
+
+    One reader builds both the dry run and the `no_route` detail, so the flag
+    that stops a caller summing a burn rate into an invoice cannot go missing
+    from one of them.
+    """
+    answer = parse_guidance(
+        guidance_document(
+            [
+                guidance_row(
+                    "model-1",
+                    [
+                        guidance_route(
+                            "a-route",
+                            "provider-a",
+                            cost_basis="flat_rate",
+                            output_usd_per_1m_tokens=15,
+                            rate_source="reference",
+                            rate_is_list_price=True,
+                        )
+                    ],
+                )
+            ]
+        )
+    )
+    described = describe_candidate(build_candidate(answer.routes[0], PLAIN))
+    assert described["output_usd_per_1m_tokens"] == 15
+    assert described["rate_is_list_price"] is True
+    assert described["rate_source"] == "reference"
+    assert described["allowance"] == "provider:provider-a"
+    assert described["allowance_source"] == "guidance"
+    assert described["fair_use"] is False
+
+
+# --- the per-Allowance caps ------------------------------------------------
+
+
+def test_an_attempt_cap_drops_the_allowance_and_says_the_count_is_partial(
+    host: FakeHost, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cap holds, and the refusal states what the count cannot see.
+
+    A Subagent and a plain `claude` session draw on the same credential and are
+    invisible to the ledger. A message that reported the count as the
+    provider's ceiling would be a lie. See ADR 0008.
+    """
+    monkeypatch.setenv("CLAUDE_LANES_STATE_HOME", str(tmp_path / "state"))
+    run_dir = runs.runs_root() / "20260728-aaaaaa"
+    run_dir.mkdir(parents=True)
+    run = runs.Run(
+        run_id="20260728-aaaaaa",
+        directory=run_dir,
+        role="bulk",
+        cwd=tmp_path,
+        profile="proxy",
+        created=host.clock,
+    )
+    ledger.record_run(run, pid=None)
+    ledger.record_attempt_cost(
+        run.run_id, 0.0, allowance="provider:provider-a", at=host.clock - 10.0
+    )
+
+    answer = _two_allowances()
+    capped = _role_with(
+        ("free",),
+        allowance_caps=(
+            AllowanceCap(
+                allowance="provider:provider-a",
+                max_attempts=1,
+                window="24h",
+                window_seconds=86_400.0,
+            ),
+        ),
+    )
+    candidates = select_candidates(answer, capped, host=host)
+    assert [c.alias for c in candidates] == ["route-on-b"], (
+        "provider-a reached its Attempt cap, so the walk falls to provider-b"
+    )
+
+    both_capped = replace(
+        capped,
+        allowance_caps=capped.allowance_caps
+        + (AllowanceCap(allowance="provider:provider-b", max_concurrency=1),),
+    )
+    # Occupy provider-b with a live Lane, so both caps are reached at once.
+    (run_dir / "meta.json").write_text(
+        json.dumps(
+            {
+                "run_id": run.run_id,
+                "role": run.role,
+                "cwd": str(run.cwd),
+                "profile": run.profile,
+                "options": {},
+                "created": run.created,
+                "pid": 4100,
+            }
+        ),
+        encoding="utf-8",
+    )
+    host.alive_pids.add(4100)
+    ledger.record_attempt_cost(
+        run.run_id, 0.0, allowance="provider:provider-b", at=host.clock - 5.0
+    )
+    with pytest.raises(NoRoute) as caught:
+        select_candidates(answer, both_capped, host=host)
+    detail = str(caught.value)
+    assert caught.value.as_dict()["filter"] == "allowance_cap"
+    assert "cap on `lane`" in detail
+    assert "never the provider's ceiling" in detail
+
+
+def test_a_cap_is_skipped_when_no_host_is_given() -> None:
+    """A count needs a clock and the ledger, so a pure call cannot apply one."""
+    answer = _two_allowances()
+    capped = _role_with(
+        ("free",),
+        allowance_caps=(AllowanceCap(allowance="provider:provider-a", max_concurrency=1),),
+    )
+    candidates = select_candidates(answer, capped)
+    assert [c.alias for c in candidates] == ["route-on-a", "route-on-b"]
+
+
+# --- fair use --------------------------------------------------------------
+#
+# Guidance marks an Allowance `fair_use` when it is unmetered with no number
+# stating the line. Its `cost_basis` stays truthful about who bills, so money
+# alone cannot express the risk. Selection must never fail over into one.
+
+
+def _with_fair_use() -> GuidanceAnswer:
+    """A fair-use Route ranked first, and an ordinary one behind it."""
+    return parse_guidance(
+        guidance_document(
+            [
+                guidance_row(
+                    "model-1",
+                    [
+                        guidance_route(
+                            "on-the-fair-use-host",
+                            "declared",
+                            allowance_id="credential:A_KEY",
+                            fair_use=True,
+                            cost_basis="flat_rate",
+                        ),
+                        guidance_route("ordinary", "provider-b"),
+                    ],
+                )
+            ]
+        )
+    )
+
+
+def test_a_fair_use_route_is_never_failed_over_into() -> None:
+    answer = _with_fair_use()
+    candidates = select_candidates(answer, _role_with(("free", "flat_rate")))
+    assert [c.alias for c in candidates] == ["ordinary"], (
+        "the fair-use Route outranked the ordinary one and must still be"
+        " dropped: its cost_basis is accepted, and that is not the point"
+    )
+
+
+def test_naming_the_fair_use_allowance_reaches_it() -> None:
+    answer = _with_fair_use()
+    named = _role_with(
+        ("free", "flat_rate"), fair_use_allowances=("credential:A_KEY",)
+    )
+    assert [c.alias for c in select_candidates(answer, named)] == [
+        "on-the-fair-use-host",
+        "ordinary",
+    ]
+
+
+def test_pinning_a_fair_use_allowance_names_it() -> None:
+    """Pinning is unambiguous, so it is the shortest way to say "run it there"."""
+    answer = _with_fair_use()
+    candidates = select_candidates(
+        answer, _role_with(("free", "flat_rate")), allowance="credential:A_KEY"
+    )
+    assert [c.alias for c in candidates] == ["on-the-fair-use-host"]
+
+
+def test_a_fair_use_only_answer_refuses_and_explains_the_flag() -> None:
+    answer = parse_guidance(
+        guidance_document(
+            [
+                guidance_row(
+                    "model-1",
+                    [
+                        guidance_route(
+                            "only-route",
+                            "declared",
+                            allowance_id="credential:A_KEY",
+                            fair_use=True,
+                            cost_basis="flat_rate",
+                        )
+                    ],
+                )
+            ]
+        )
+    )
+    with pytest.raises(NoRoute) as caught:
+        select_candidates(answer, _role_with(("free", "flat_rate")))
+    detail = str(caught.value)
+    assert caught.value.as_dict()["filter"] == "fair_use"
+    assert "credential:A_KEY" in detail
+    assert "cost_basis reads what bills it" in detail, (
+        "a caller reading money alone would take this refusal for a mistake"
+    )
+
+
+def test_naming_a_model_is_not_naming_its_allowance() -> None:
+    """A caller can know it wants this model and not know the host is fair-use.
+
+    That is the same ignorance the spend guard exists for, so this guard holds
+    in Model mode too.
+    """
+    answer = _with_fair_use()
+    profile = Profile(name="lane-proxy", path=Path("/tmp/x"))
+    with pytest.raises(NoRoute) as caught:
+        candidate_for_named_model(
+            model_id="on-the-fair-use-host",
+            role=_role_with(("free", "flat_rate")),
+            profile=profile,
+            answer=answer,
+        )
+    assert caught.value.as_dict()["filter"] == "fair_use"
+
+    allowed = candidate_for_named_model(
+        model_id="on-the-fair-use-host",
+        role=_role_with(("free", "flat_rate"), fair_use_allowances=("credential:A_KEY",)),
+        profile=profile,
+        answer=answer,
+    )
+    assert allowed.alias == "on-the-fair-use-host"
+
+
+def test_a_route_reports_fair_use_so_a_caller_can_see_it() -> None:
+    answer = _with_fair_use()
+    described = describe_candidate(build_candidate(answer.routes[0], PLAIN))
+    assert described["fair_use"] is True
+    assert described["allowance"] == "credential:A_KEY"
+    assert described["allowance_source"] == "guidance"
+    assert described["cost_basis"] == "flat_rate", (
+        "the basis stays truthful about who bills; the flag carries the risk"
+    )
+
+
+def test_an_older_document_without_the_field_reads_as_not_fair_use() -> None:
+    """The sibling adds a field without raising `schema_version`.
+
+    So a new field must be optional here, or `lane` breaks on a document its
+    own version pin called supported.
+    """
+    document = guidance_document(
+        [guidance_row("model-1", [guidance_route("only-route", "provider-a")])]
+    )
+    del document["rows"][0]["routes"][0]["fair_use"]
+    del document["rows"][0]["routes"][0]["allowance_id"]
+    route = parse_guidance(document).routes[0]
+    assert route.fair_use is False
+    assert route.allowance == "provider-a"
+    assert route.allowance_source == "provider_id"
+
+
+def test_the_coarse_key_warning_fires_only_where_the_key_is_coarse() -> None:
+    """Guidance names the credential now, so most refusals are exact.
+
+    Warning about `provider_id` on an exact key would teach a caller to
+    distrust a key that is right.
+    """
+    exact = parse_guidance(
+        guidance_document(
+            [
+                guidance_row(
+                    "model-1",
+                    [
+                        guidance_route(
+                            "only-route", "declared", allowance_id="credential:A_KEY"
+                        )
+                    ],
+                )
+            ]
+        )
+    )
+    with pytest.raises(NoRoute) as named:
+        select_candidates(
+            exact, _role_with(("free",), exclude_allowances=("credential:A_KEY",))
+        )
+    assert "provider_id names a provider" not in str(named.value)
+
+    document = guidance_document(
+        [guidance_row("model-1", [guidance_route("only-route", "provider-a")])]
+    )
+    del document["rows"][0]["routes"][0]["allowance_id"]
+    with pytest.raises(NoRoute) as coarse:
+        select_candidates(
+            parse_guidance(document),
+            _role_with(("free",), exclude_allowances=("provider-a",)),
+        )
+    assert "provider_id names a provider" in str(coarse.value), (
+        "an older proxy still publishes no key, and the fallback must say so"
     )

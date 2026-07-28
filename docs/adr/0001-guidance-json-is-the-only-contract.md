@@ -35,6 +35,23 @@ would break the moment they changed it.
 So this project may require a Guidance field, and must not work around its
 absence by string manipulation.
 
+## Amendment, 2026-07-28: a provider id is read, and it is not a credential
+
+This record once said the project does not know a provider id. It does now.
+Guidance states `provider_id` per Route, and Selection reads it as the fallback
+key for an Allowance.
+
+That is a fallback and not the answer. A provider id names a provider; the unit
+of scarcity is the credential a draw bills to. Measured 2026-07-28: all 20
+declared Routes on the operator's proxy report `provider_id: "declared"`, so the
+key collapses several credentials into one bucket.
+
+The rule above is what stops that being papered over. The Aliases inside the
+bucket do encode the credential, and parsing them is exactly the string
+manipulation this record forbids. So `lane` reads `allowance_id` when Guidance
+states one, falls back to `provider_id`, and reports which it used. The field is
+requested, not invented. See ADR 0008.
+
 ## Consequences
 
 We depend on a version, not on a file layout. Guidance carries

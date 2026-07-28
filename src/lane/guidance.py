@@ -13,14 +13,18 @@ from __future__ import annotations
 
 import json
 from lane.errors import LaneError
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, field
+from typing import Any, Mapping
 
 from lane.host import Host
 
 # The major versions of the Guidance schema this module understands.
 # A document at any other major raises rather than being parsed by guess.
-SUPPORTED_SCHEMA_MAJORS = ("2",)
+#
+# Major 2 is not kept. It stated none of the fields below, and a build that
+# accepted both would have to treat every one of them as optional. That is the
+# guessing ADR 0001 forbids. An older sibling now fails loudly instead.
+SUPPORTED_SCHEMA_MAJORS = ("3",)
 
 TOOL_NAME = "litellm-maintainer"
 
@@ -54,6 +58,65 @@ class Route:
     score: float | None
     reason: str | None
     refills_at: str | None
+
+    # Served and callable, but a recorded quota exhaustion has not cleared, so
+    # the Route will refuse. Some Routes bill to the calling client's own
+    # credential, so one caller draining an allowance must not remove the Alias
+    # for everyone else. That is why `available` can stay true here.
+    recommendable: bool = True
+    exhausted: bool = False
+
+    # What a draw on this Route costs, per million tokens.
+    #
+    # Warning: a rate with `rate_is_list_price` true is a burn rate, never a
+    # bill. It states the relative draw on a flat-rate allowance. Never sum such
+    # a rate into an invoice. `rate_source` says where the figure came from:
+    # `feed`, `reference` (another vendor's price for the same model) or
+    # `operator`. Rank on any of the three; bill from none of them.
+    input_usd_per_1m_tokens: float | None = None
+    output_usd_per_1m_tokens: float | None = None
+    rate_source: str | None = None
+    rate_is_list_price: bool = False
+    max_output_tokens: int | None = None
+
+    # The row's scores on every axis, and where the score came from: `feed`,
+    # `reference` (the same model served elsewhere) or absent when nothing
+    # scores this model. A `reference` score describes the model, so rank it
+    # exactly as a `feed` score.
+    scores: Mapping[str, float | None] = field(default_factory=dict)
+    score_source: str | None = None
+    capabilities: tuple[str, ...] = ()
+
+    # The credential a draw on this Route bills to.
+    #
+    # Warning: Guidance does not state this yet, so `allowance` falls back to
+    # `provider_id`. That key names a provider, not a credential, and it
+    # collapses every Route the operator declared into one bucket. Read
+    # `allowance_source` before you treat the key as a credential. See ADR 0008.
+    allowance_id: str | None = None
+    # A direct Profile is one credential by definition, so its Profile name is
+    # a true allowance key rather than a fallback.
+    allowance_is_profile: bool = False
+
+    # This Allowance is unmetered under a fair-use clause, with no number
+    # stating the line. Its `cost_basis` still reads what bills it, usually
+    # `flat_rate`, because that is truthful about the money. The flag is the
+    # part that is not safe: a Route here must be named, never failed over into.
+    fair_use: bool = False
+
+    @property
+    def allowance(self) -> str:
+        """The key this Route's draw is counted against."""
+        return self.allowance_id or self.provider_id
+
+    @property
+    def allowance_source(self) -> str:
+        """Where the allowance key came from. Never report the key alone."""
+        if self.allowance_id:
+            return "guidance"
+        if self.allowance_is_profile:
+            return "profile"
+        return "provider_id"
 
 
 @dataclass(frozen=True)
@@ -118,6 +181,9 @@ def _row_routes(row: dict[str, Any]) -> list[Route]:
     display_name = _field(row, "display_name", "row")
     score = _field(row, "score", "row")
     callable_now = _field(row, "callable_now", "row")
+    score_source = _field(row, "score_source", "row")
+    scores = dict(_field(row, "scores", "row") or {})
+    capabilities = tuple(_field(row, "capabilities", "row") or ())
     routes: list[Route] = []
     for raw in _field(row, "routes", "row"):
         where = f"route {raw.get('alias', '<unnamed>')!r}"
@@ -137,6 +203,32 @@ def _row_routes(row: dict[str, Any]) -> list[Route]:
                 score=score,
                 reason=raw.get("reason"),
                 refills_at=raw.get("refills_at"),
+                recommendable=_field(raw, "recommendable", where),
+                exhausted=_field(raw, "exhausted", where),
+                input_usd_per_1m_tokens=_field(
+                    raw, "input_usd_per_1m_tokens", where
+                ),
+                output_usd_per_1m_tokens=_field(
+                    raw, "output_usd_per_1m_tokens", where
+                ),
+                rate_source=_field(raw, "rate_source", where),
+                rate_is_list_price=_field(raw, "rate_is_list_price", where),
+                max_output_tokens=_field(raw, "max_output_tokens", where),
+                scores=scores,
+                score_source=score_source,
+                capabilities=capabilities,
+                # Read both with `.get`, and keep reading them that way.
+                #
+                # The sibling raises `schema_version` when a field changes
+                # meaning or leaves, never when one arrives. So a field added
+                # after this build must be optional here, or `lane` breaks on a
+                # document its own version pin called supported. Both of these
+                # arrived that way on 2026-07-28, against major 3.
+                #
+                # `allowance_id` is the credential a draw bills to. ADR 0008
+                # records why this tool must never rebuild it from an Alias.
+                allowance_id=raw.get("allowance_id"),
+                fair_use=bool(raw.get("fair_use", False)),
             )
         )
     return routes
@@ -147,7 +239,16 @@ def parse_guidance(document: dict[str, Any]) -> GuidanceAnswer:
 
     Check `schema_version` first. Raise `UnsupportedSchema` on an unknown
     major. Flatten `rows` in order, keeping route order inside each row.
-    Drop a Route when `callable_now` is false or `available` is false.
+    Drop a Route when `callable_now` is false, `available` is false, or
+    `recommendable` is false.
+
+    Warning: `recommendable` is the one of the three that does not follow from
+    the others. A Route can be served and callable by exact Alias and still
+    refuse, because a recorded quota exhaustion has not cleared. Keeping it
+    would burn an Attempt on a refusal this tool was told about in advance.
+    Measured 2026-07-28 on the operator's proxy: `recommendable` tracked
+    `available` on all 79 Routes, so the test is inert today and correct the day
+    a client-billed allowance runs dry.
     """
     schema_version = document["schema_version"]
     major = _major(schema_version)
@@ -165,16 +266,24 @@ def parse_guidance(document: dict[str, Any]) -> GuidanceAnswer:
     for row in _field(document, "rows", "document"):
         for route in _row_routes(row):
             stated += 1
-            if not route.callable_now or not route.available:
+            if (
+                not route.callable_now
+                or not route.available
+                or not route.recommendable
+            ):
                 dropped += 1
                 withdrawn.append(
                     {
                         "alias": route.alias,
+                        "allowance": route.allowance,
+                        "allowance_source": route.allowance_source,
                         "cost_basis": route.cost_basis,
                         "reason": route.reason,
                         "refills_at": route.refills_at,
                         "callable_now": route.callable_now,
                         "available": route.available,
+                        "recommendable": route.recommendable,
+                        "exhausted": route.exhausted,
                     }
                 )
                 continue

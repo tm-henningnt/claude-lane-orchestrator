@@ -17,7 +17,7 @@ command's own output.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field as dataclasses_field
 from typing import Any, Sequence
 
 from lane.artifact import AcceptRecord, ArtifactSummary, EMPTY_SUMMARY, is_verified
@@ -55,6 +55,10 @@ class AttemptRecord:
     compaction: str
     outcome: Outcome
     artifact_empty: bool
+    # The resolved Route, from `selection.describe_candidate`: the Allowance it
+    # drew on, where that key came from, both rates and the score. A dollar
+    # total alone cannot be attributed to a credential. See ADR 0008.
+    route: dict[str, Any] = dataclasses_field(default_factory=dict)
     # What the walk actually decided. Never infer this from the class: a
     # denied permission, a reached cap and a non-empty Artifact all stop the
     # walk whatever the class says.
@@ -109,6 +113,7 @@ def attempt_to_dict(attempt: AttemptRecord) -> dict[str, Any]:
         "alias": attempt.alias,
         "context_tokens": attempt.context_tokens,
         "cost_basis": attempt.cost_basis,
+        "route": dict(attempt.route),
         "context_window_seen": outcome.context_window_seen,
         "compaction": attempt.compaction,
         "class": outcome.klass,
@@ -272,6 +277,7 @@ def _attempt_record_from_dict(body: dict[str, Any]) -> AttemptRecord:
         compaction=str(body.get("compaction", "on")),
         outcome=outcome,
         artifact_empty=bool(body.get("artifact_empty", True)),
+        route=dict(body.get("route") or {}),
     )
 
 

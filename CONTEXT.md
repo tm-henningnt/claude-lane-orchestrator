@@ -96,6 +96,19 @@ allowance is held, such as a shared pool, so that word says nothing about
 price. Never write "entitlement" when the question is cost.
 _Avoid_: entitlement, tier, price, plan
 
+**Allowance**:
+The credential a draw bills to. It is identified by the credential, never by
+the provider: two subscriptions with one vendor are two Allowances, and one
+running dry says nothing about the other. This is the unit of scarcity when
+every paid Route is flat-rate, because the limit is headroom per credential
+rather than money.
+
+Guidance names it per Route in `allowance_id`. Where it states none, `lane`
+falls back to `provider_id` and reports the fallback in `allowance_source`. Read
+those two fields together, never the key alone: a key from `provider_id` names a
+provider, so it collapses every declared Route into one bucket. See ADR 0008.
+_Avoid_: provider, account, pool, entitlement, credential
+
 **Wide Alias**:
 The Alias that yields a model's full context window in a name-reading
 harness. Guidance names it per Route in the `wide_alias` field. Distinct

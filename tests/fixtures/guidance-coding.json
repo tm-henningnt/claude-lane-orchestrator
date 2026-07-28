@@ -1,5 +1,5 @@
 {
-  "schema_version": "2",
+  "schema_version": "3",
   "axis": "coding",
   "prefer": null,
   "derived_at": "2026-07-27T14:33:26.074779+00:00",
@@ -47,10 +47,14 @@
           "context_tokens": 1048576,
           "max_output_tokens": 131072,
           "wide_alias": "claude-provider-a-model-1m-1[1m]",
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-b/model-2",
@@ -86,10 +90,14 @@
           "context_tokens": 500000,
           "max_output_tokens": 500000,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "reference"
     },
     {
       "canonical_model_id": "vendor-c/model-3",
@@ -124,6 +132,9 @@
           "context_tokens": 1000000,
           "max_output_tokens": 131072,
           "wide_alias": "claude-provider-a-model-1m-2[1m]",
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -140,10 +151,14 @@
           "context_tokens": 1000000,
           "max_output_tokens": 131072,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": true,
+          "recommendable": false,
           "reason": "quota_exhausted",
           "refills_at": "2026-07-29T21:45:00+00:00"
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-d/model-4",
@@ -178,6 +193,9 @@
           "context_tokens": 1000000,
           "max_output_tokens": 65536,
           "wide_alias": "claude-provider-a-model-1m-4[1m]",
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -194,10 +212,14 @@
           "context_tokens": 1000000,
           "max_output_tokens": 131072,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": true,
+          "recommendable": false,
           "reason": "quota_exhausted",
           "refills_at": "2026-07-29T21:45:00+00:00"
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-e/model-5",
@@ -233,10 +255,14 @@
           "context_tokens": 262144,
           "max_output_tokens": 65536,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-f/model-6",
@@ -272,10 +298,14 @@
           "context_tokens": 262144,
           "max_output_tokens": 262144,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-a/model-7",
@@ -311,10 +341,14 @@
           "context_tokens": 1048576,
           "max_output_tokens": 128000,
           "wide_alias": "claude-provider-a-model-1m-6[1m]",
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-b/model-8",
@@ -349,6 +383,9 @@
           "context_tokens": 1000000,
           "max_output_tokens": 384000,
           "wide_alias": "claude-provider-a-model-1m-7[1m]",
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -365,10 +402,14 @@
           "context_tokens": 1000000,
           "max_output_tokens": 384000,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": true,
+          "recommendable": false,
           "reason": "quota_exhausted",
           "refills_at": "2026-07-29T21:45:00+00:00"
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-c/model-9",
@@ -403,10 +444,14 @@
           "context_tokens": 256000,
           "max_output_tokens": 64000,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-d/model-10",
@@ -442,10 +487,14 @@
           "context_tokens": 1000000,
           "max_output_tokens": 131072,
           "wide_alias": "claude-provider-a-model-1m-9[1m]",
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-e/model-11",
@@ -481,6 +530,9 @@
           "context_tokens": 200000,
           "max_output_tokens": 32000,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -497,10 +549,14 @@
           "context_tokens": 1000000,
           "max_output_tokens": 128000,
           "wide_alias": "claude-provider-a-model-1m-10[1m]",
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-f/model-12",
@@ -535,6 +591,9 @@
           "context_tokens": 200000,
           "max_output_tokens": 128000,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -551,10 +610,14 @@
           "context_tokens": 1000000,
           "max_output_tokens": 384000,
           "wide_alias": "claude-provider-a-model-1m-11[1m]",
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-a/model-13",
@@ -590,6 +653,9 @@
           "context_tokens": 1000000,
           "max_output_tokens": 65536,
           "wide_alias": "claude-provider-a-model-1m-12[1m]",
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -606,10 +672,14 @@
           "context_tokens": 1000000,
           "max_output_tokens": 65536,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": true,
+          "recommendable": false,
           "reason": "quota_exhausted",
           "refills_at": "2026-07-29T21:45:00+00:00"
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-b/model-14",
@@ -644,10 +714,14 @@
           "context_tokens": 202752,
           "max_output_tokens": 32768,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-c/model-15",
@@ -683,10 +757,14 @@
           "context_tokens": 1000000,
           "max_output_tokens": 65536,
           "wide_alias": "claude-provider-a-model-1m-14[1m]",
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-d/model-16",
@@ -723,10 +801,14 @@
           "context_tokens": 131072,
           "max_output_tokens": 16384,
           "wide_alias": null,
+          "rate_source": "feed",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-e/model-17",
@@ -761,10 +843,14 @@
           "context_tokens": 204800,
           "max_output_tokens": 131072,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-f/model-18",
@@ -799,6 +885,9 @@
           "context_tokens": 1000000,
           "max_output_tokens": 65536,
           "wide_alias": "claude-provider-e-model-1m-15[1m]",
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -815,6 +904,9 @@
           "context_tokens": 1000000,
           "max_output_tokens": 128000,
           "wide_alias": "claude-provider-c-model-1m-16[1m]",
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -831,10 +923,14 @@
           "context_tokens": 1000000,
           "max_output_tokens": 65536,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": false,
           "reason": "malformed_response",
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-a/model-19",
@@ -869,10 +965,14 @@
           "context_tokens": 262144,
           "max_output_tokens": 65536,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-b/model-20",
@@ -909,6 +1009,9 @@
           "context_tokens": 262144,
           "max_output_tokens": 32768,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -925,6 +1028,9 @@
           "context_tokens": 262144,
           "max_output_tokens": 32768,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -941,10 +1047,14 @@
           "context_tokens": 262144,
           "max_output_tokens": 32768,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-c/model-21",
@@ -981,6 +1091,9 @@
           "context_tokens": 262144,
           "max_output_tokens": 32768,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -997,6 +1110,9 @@
           "context_tokens": 262144,
           "max_output_tokens": 32768,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -1013,10 +1129,14 @@
           "context_tokens": 262144,
           "max_output_tokens": 32768,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-d/model-22",
@@ -1052,6 +1172,9 @@
           "context_tokens": 262144,
           "max_output_tokens": 262144,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -1068,10 +1191,14 @@
           "context_tokens": 262144,
           "max_output_tokens": 262144,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-e/model-23",
@@ -1106,6 +1233,9 @@
           "context_tokens": 256000,
           "max_output_tokens": 64000,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -1122,6 +1252,9 @@
           "context_tokens": 256000,
           "max_output_tokens": 64000,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -1138,10 +1271,14 @@
           "context_tokens": 256000,
           "max_output_tokens": 64000,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-f/model-24",
@@ -1176,10 +1313,14 @@
           "context_tokens": 1048576,
           "max_output_tokens": 65536,
           "wide_alias": "claude-provider-g-model-1m-18[1m]",
+          "rate_source": "feed",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-a/model-25",
@@ -1214,10 +1355,14 @@
           "context_tokens": 1048576,
           "max_output_tokens": 65536,
           "wide_alias": "claude-provider-g-model-1m-19[1m]",
+          "rate_source": "feed",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-b/model-26",
@@ -1253,10 +1398,14 @@
           "context_tokens": 131072,
           "max_output_tokens": 65536,
           "wide_alias": null,
+          "rate_source": "feed",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-c/model-27",
@@ -1292,6 +1441,9 @@
           "context_tokens": 131072,
           "max_output_tokens": 32768,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -1308,6 +1460,9 @@
           "context_tokens": 131072,
           "max_output_tokens": 65536,
           "wide_alias": null,
+          "rate_source": "feed",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -1324,10 +1479,14 @@
           "context_tokens": 131072,
           "max_output_tokens": 32768,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": false,
           "reason": "gateway_error",
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-d/model-28",
@@ -1356,10 +1515,14 @@
           "context_tokens": 350000,
           "max_output_tokens": null,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-e/model-29",
@@ -1388,10 +1551,14 @@
           "context_tokens": 350000,
           "max_output_tokens": null,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-f/model-30",
@@ -1420,10 +1587,14 @@
           "context_tokens": 350000,
           "max_output_tokens": null,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-a/model-31",
@@ -1452,10 +1623,14 @@
           "context_tokens": 350000,
           "max_output_tokens": null,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-b/model-32",
@@ -1484,10 +1659,14 @@
           "context_tokens": 350000,
           "max_output_tokens": null,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-c/model-33",
@@ -1516,10 +1695,14 @@
           "context_tokens": 350000,
           "max_output_tokens": null,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-d/model-34",
@@ -1548,10 +1731,14 @@
           "context_tokens": 350000,
           "max_output_tokens": null,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-e/model-35",
@@ -1580,10 +1767,14 @@
           "context_tokens": 350000,
           "max_output_tokens": null,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-f/model-36",
@@ -1612,10 +1803,14 @@
           "context_tokens": 350000,
           "max_output_tokens": null,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-a/model-37",
@@ -1644,10 +1839,14 @@
           "context_tokens": 350000,
           "max_output_tokens": null,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-b/model-38",
@@ -1676,10 +1875,14 @@
           "context_tokens": 350000,
           "max_output_tokens": null,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-c/model-39",
@@ -1708,10 +1911,14 @@
           "context_tokens": 350000,
           "max_output_tokens": null,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-d/model-40",
@@ -1748,10 +1955,14 @@
           "context_tokens": 1000000,
           "max_output_tokens": 128000,
           "wide_alias": "claude-provider-h-model-1m-20[1m]",
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-e/model-41",
@@ -1788,10 +1999,14 @@
           "context_tokens": null,
           "max_output_tokens": null,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-f/model-42",
@@ -1828,10 +2043,14 @@
           "context_tokens": 1000000,
           "max_output_tokens": 128000,
           "wide_alias": "claude-provider-h-model-1m-21[1m]",
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-a/model-43",
@@ -1868,10 +2087,14 @@
           "context_tokens": 1000000,
           "max_output_tokens": 128000,
           "wide_alias": "claude-provider-h-model-1m-22[1m]",
+          "rate_source": null,
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-b/model-44",
@@ -1905,10 +2128,14 @@
           "context_tokens": 204800,
           "max_output_tokens": 65536,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-c/model-45",
@@ -1944,10 +2171,14 @@
           "context_tokens": 200000,
           "max_output_tokens": 8000,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-d/model-46",
@@ -1982,6 +2213,9 @@
           "context_tokens": 262144,
           "max_output_tokens": 32768,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -1998,10 +2232,14 @@
           "context_tokens": 262144,
           "max_output_tokens": 32768,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-e/model-47",
@@ -2036,6 +2274,9 @@
           "context_tokens": 256000,
           "max_output_tokens": 32000,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -2052,6 +2293,9 @@
           "context_tokens": 262144,
           "max_output_tokens": 32768,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": false,
           "reason": "malformed_response",
           "refills_at": null
         },
@@ -2068,10 +2312,14 @@
           "context_tokens": 262144,
           "max_output_tokens": 32768,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": false,
           "reason": "authentication_failed",
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-f/model-48",
@@ -2106,6 +2354,9 @@
           "context_tokens": 262144,
           "max_output_tokens": 32768,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         },
@@ -2122,10 +2373,14 @@
           "context_tokens": 262144,
           "max_output_tokens": 32768,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-a/model-49",
@@ -2160,10 +2415,14 @@
           "context_tokens": 262144,
           "max_output_tokens": 65536,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": true,
           "reason": null,
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-b/model-50",
@@ -2198,10 +2457,14 @@
           "context_tokens": 1048576,
           "max_output_tokens": 65536,
           "wide_alias": null,
+          "rate_source": "feed",
+          "exhausted": false,
+          "recommendable": false,
           "reason": "gateway_error",
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": "feed"
     },
     {
       "canonical_model_id": "vendor-c/model-51",
@@ -2236,10 +2499,14 @@
           "context_tokens": 1048576,
           "max_output_tokens": 65536,
           "wide_alias": null,
+          "rate_source": "feed",
+          "exhausted": false,
+          "recommendable": false,
           "reason": "timeout",
           "refills_at": null
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-d/model-52",
@@ -2274,10 +2541,14 @@
           "context_tokens": 1000000,
           "max_output_tokens": 65536,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": true,
+          "recommendable": false,
           "reason": "quota_exhausted",
           "refills_at": "2026-07-29T21:45:00+00:00"
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-e/model-53",
@@ -2312,10 +2583,14 @@
           "context_tokens": 1000000,
           "max_output_tokens": 131072,
           "wide_alias": null,
+          "rate_source": null,
+          "exhausted": true,
+          "recommendable": false,
           "reason": "quota_exhausted",
           "refills_at": "2026-07-29T21:45:00+00:00"
         }
-      ]
+      ],
+      "score_source": null
     },
     {
       "canonical_model_id": "vendor-f/model-54",
@@ -2349,8 +2624,55 @@
           "context_tokens": 202752,
           "max_output_tokens": 32768,
           "wide_alias": null,
+          "rate_source": "reference",
+          "exhausted": false,
+          "recommendable": false,
           "reason": "timeout",
           "refills_at": null
+        }
+      ],
+      "score_source": null
+    },
+    {
+      "canonical_model_id": "vendor-a/model-exhausted",
+      "display_name": "Model Exhausted",
+      "score": 44.1,
+      "score_source": "reference",
+      "scores": {
+        "coding": 44.1,
+        "reasoning": 30.2,
+        "agentic": 12.4,
+        "speed": null
+      },
+      "capabilities": [
+        "chat",
+        "streaming",
+        "tool_use",
+        "structured_output",
+        "reasoning",
+        "coding"
+      ],
+      "callable_now": true,
+      "why": "scores 44.1 on the requested axis, read from the same model served elsewhere, so treat it as a reference; billed to the calling client's own credential",
+      "routes": [
+        {
+          "alias": "claude-provider-h-model-exhausted",
+          "offering_id": "provider-h:model-exhausted",
+          "provider_id": "provider-h",
+          "cost_basis": "passthrough",
+          "entitlement": "declared",
+          "available": true,
+          "rate_is_list_price": false,
+          "input_usd_per_1m_tokens": 5,
+          "output_usd_per_1m_tokens": 25,
+          "rate_source": "reference",
+          "context_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "wide_alias": "claude-provider-h-model-exhausted[1m]",
+          "exhausted": true,
+          "recommendable": false,
+          "reason": "quota_exhausted",
+          "refills_at": "2026-07-29T21:45:00+00:00"
         }
       ]
     }

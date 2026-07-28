@@ -30,6 +30,44 @@ provider changes. That objection only holds when the staleness is silent. Here
 it is loud. A named model that is withdrawn produces a `no_route` naming the
 model, so the caller learns its assumption broke and can replan.
 
+## Amendment, 2026-07-28: `--model` takes an ordered chain
+
+Model mode dispatched once, and that cost the caller a real trade. Naming a
+model was the only way to control which Allowance drained, so a caller had to
+choose between controlling the draw and surviving a refusal.
+
+`--model a,b,c` removes the trade. `lane` builds one Candidate per named model,
+keeps the caller's order, and hands the list to the same failover walk Role mode
+uses. The order the caller wrote is the failover order. Nothing is scored, and
+nothing is re-sorted.
+
+Every guard still applies per named model. One member that fails a guard refuses
+the whole Dispatch, naming the model and the guard. A caller that named three
+models and silently received two has lost the fact it most needed, and would
+read a walk over two Routes as a walk over three.
+
+A model named twice is refused too. A repeat is not a second Route, so the walk
+would spend an Attempt retrying one refusal.
+
+## Warning: `lane profiles` and Guidance can report different Cost Bases for one model name
+
+This is not a disagreement to reconcile. Both answers are right, and they
+describe two different Routes to one model.
+
+Measured 2026-07-28. `lane profiles` reported `flat_rate` for a model on a direct
+Profile, because that Profile is a subscription seat and the operator declared
+it. Guidance reported `passthrough` for the proxy Alias of the same name,
+because that Route bills the calling client's own credential.
+
+The names coincide for the reason this record already warns about: the proxy
+mints passthrough Aliases whose strings match the real model ids. So the same
+string reaches two endpoints with two billing paths.
+
+`lane profiles` now reports `cost_basis_source: "operator"` on every declared
+model, so the two figures can never be read as one field contradicting itself.
+Compare a basis only against another from the same source. A direct Profile also
+reports its `allowance`, because one credential serves it. See ADR 0008.
+
 ## Warning: naming a model bypasses scoring, never the spend guard
 
 ADR 0006 makes a Role's Cost Bases a filter rather than a preference. Model mode

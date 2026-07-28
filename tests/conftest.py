@@ -10,7 +10,7 @@ import json
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 import pytest
 
@@ -147,6 +147,82 @@ def fixture_json(name: str) -> dict[str, object]:
     loaded = json.loads(fixture_text(name))
     assert isinstance(loaded, dict)
     return loaded
+
+
+def guidance_route(alias: str, provider: str, **overrides: Any) -> dict[str, Any]:
+    """One schema-3 Route, stating every field the schema promises.
+
+    Build an inline document with this when a test needs a deterministic offer.
+    The real fixture offers every Cost Basis and every width band, so it cannot
+    empty a candidate list on one filter alone.
+    """
+    body: dict[str, Any] = {
+        "alias": alias,
+        "wide_alias": None,
+        "context_tokens": 200_000,
+        "available": True,
+        "recommendable": True,
+        "exhausted": False,
+        "cost_basis": "free",
+        "entitlement": "per_model",
+        "provider_id": provider,
+        "offering_id": f"{provider}:{alias}",
+        # Since 2026-07-28 Guidance names the credential a draw bills to, in the
+        # forms `provider:<id>`, `pool:<name>`, `credential:<VARIABLE>` and
+        # `alias:<alias>`. Default to the provider form; a test wanting two
+        # credentials behind one provider passes `allowance_id` itself.
+        "allowance_id": f"provider:{provider}",
+        "fair_use": False,
+        "input_usd_per_1m_tokens": 0,
+        "output_usd_per_1m_tokens": 0,
+        "rate_source": "feed",
+        "rate_is_list_price": False,
+        "max_output_tokens": 32_768,
+        "reason": None,
+        "refills_at": None,
+    }
+    body.update(overrides)
+    return body
+
+
+def guidance_row(
+    model: str,
+    routes: list[dict[str, Any]],
+    *,
+    callable_now: bool = True,
+    score: float | None = 50.0,
+    capabilities: tuple[str, ...] = ("chat", "tool_use"),
+) -> dict[str, Any]:
+    """One schema-3 row, stating every field the schema promises."""
+    return {
+        "canonical_model_id": f"vendor-x/{model}",
+        "display_name": model,
+        "score": score,
+        "score_source": "feed" if score is not None else None,
+        "scores": {
+            "coding": score,
+            "reasoning": None,
+            "agentic": None,
+            "speed": None,
+        },
+        "capabilities": list(capabilities),
+        "callable_now": callable_now,
+        "routes": routes,
+    }
+
+
+def guidance_document(
+    rows: list[dict[str, Any]], *, axis: str = "coding"
+) -> dict[str, Any]:
+    """A schema-3 Guidance document holding the given rows."""
+    return {
+        "schema_version": "3",
+        "axis": axis,
+        "derived_at": "2026-07-28T00:00:00+00:00",
+        "warnings": [],
+        "client_advisory": {"removed_last_run": []},
+        "rows": rows,
+    }
 
 
 @pytest.fixture

@@ -15,13 +15,14 @@ one code path, whether the caller waits or not.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import os
 import shlex
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 from lane import (
     artifact,
@@ -49,6 +50,14 @@ TIMEOUT_EXIT = 124
 # The subcommand a detached Dispatch runs in its own process.
 SUPERVISE_COMMAND = "supervise"
 
+# How many later Candidates a dry run lists. The proxy offered 58 Routes for one
+# ordinary Role on 2026-07-28, and a list that long is not a plan an agent can
+# read: it costs more context than the Dispatch it describes. A dry run states
+# the Route that would serve, a rollup per Allowance, and this many of the
+# failover order. `failover_not_shown` counts the rest, so the cap is never
+# silent.
+DRY_RUN_FAILOVER_CAP = 8
+
 
 @dataclass(frozen=True)
 class DispatchOptions:
@@ -65,10 +74,17 @@ class DispatchOptions:
     prefer: str | None
     # The Cost Bases this Dispatch may spend on, or None to keep the Role's.
     cost_bases: tuple[str, ...] | None
-    # Model mode: the caller named the model, so nothing is scored. Required
-    # for a direct Profile. See ADR 0007.
-    model: str | None
+    # Model mode: the caller named the model, so nothing is scored. One id, or
+    # several in failover order. Required for a direct Profile. See ADR 0007.
+    models: tuple[str, ...] | None
     max_context: int | None
+    # Draw only on this Allowance. The caller chose; `lane` never spreads load
+    # across Allowances by itself. See ADR 0006.
+    allowance: str | None
+    exclude_allowances: tuple[str, ...] | None
+    concurrency_caps: tuple[tuple[str, int], ...] | None
+    requires_capabilities: tuple[str, ...] | None
+    fair_use_allowances: tuple[str, ...] | None
     # A supervisor runs in another process, so it must read the same
     # configuration files this Dispatch read. Without these it silently
     # resolves the Role against the default files.
@@ -87,8 +103,29 @@ class DispatchOptions:
             "min_context": self.min_context,
             "prefer": self.prefer,
             "cost_bases": list(self.cost_bases) if self.cost_bases else None,
-            "model": self.model,
+            "models": list(self.models) if self.models else None,
             "max_context": self.max_context,
+            "allowance": self.allowance,
+            "exclude_allowances": (
+                list(self.exclude_allowances)
+                if self.exclude_allowances is not None
+                else None
+            ),
+            "concurrency_caps": (
+                [list(pair) for pair in self.concurrency_caps]
+                if self.concurrency_caps is not None
+                else None
+            ),
+            "requires_capabilities": (
+                list(self.requires_capabilities)
+                if self.requires_capabilities is not None
+                else None
+            ),
+            "fair_use_allowances": (
+                list(self.fair_use_allowances)
+                if self.fair_use_allowances is not None
+                else None
+            ),
             "roles_path": self.roles_path,
             "profiles_path": self.profiles_path,
         }
@@ -112,8 +149,31 @@ class DispatchOptions:
             cost_bases=(
                 tuple(body["cost_bases"]) if body.get("cost_bases") else None
             ),
-            model=body.get("model"),
+            models=(
+                tuple(body["models"]) if body.get("models") else None
+            ),
             max_context=body.get("max_context"),
+            allowance=body.get("allowance"),
+            exclude_allowances=(
+                tuple(body["exclude_allowances"])
+                if body.get("exclude_allowances") is not None
+                else None
+            ),
+            concurrency_caps=(
+                tuple((str(a), int(n)) for a, n in body["concurrency_caps"])
+                if body.get("concurrency_caps") is not None
+                else None
+            ),
+            requires_capabilities=(
+                tuple(body["requires_capabilities"])
+                if body.get("requires_capabilities") is not None
+                else None
+            ),
+            fair_use_allowances=(
+                tuple(body["fair_use_allowances"])
+                if body.get("fair_use_allowances") is not None
+                else None
+            ),
             roles_path=body.get("roles_path"),
             profiles_path=body.get("profiles_path"),
         )
@@ -131,6 +191,61 @@ def _parse_cost_bases(raw: str | None) -> tuple[str, ...] | None:
             f" use values from {', '.join(config.VALID_COST_BASES)}"
         )
     return values or None
+
+
+def _parse_list(raw: str | None) -> tuple[str, ...] | None:
+    """Read a comma-separated flag. None means no override; () means empty."""
+    if raw is None:
+        return None
+    return tuple(part.strip() for part in raw.split(",") if part.strip())
+
+
+def _parse_concurrency(raw: list[str] | None) -> tuple[tuple[str, int], ...] | None:
+    """Read every `--max-concurrency ALLOWANCE=N` into pairs."""
+    if not raw:
+        return None
+    pairs: list[tuple[str, int]] = []
+    for item in raw:
+        allowance, _, count = item.partition("=")
+        allowance = allowance.strip()
+        if not allowance or not count.strip().isdigit():
+            raise config.ConfigError(
+                f"--max-concurrency {item!r} is not ALLOWANCE=N; write for "
+                "example --max-concurrency my-seat=2"
+            )
+        value = int(count)
+        if value < 1:
+            raise config.ConfigError(
+                f"--max-concurrency {item!r} needs a positive N. To refuse an "
+                "allowance outright use --exclude-allowance."
+            )
+        pairs.append((allowance, value))
+    return tuple(pairs)
+
+
+def _caps_with_concurrency(
+    role: Role, pairs: tuple[tuple[str, int], ...] | None
+) -> tuple[config.AllowanceCap, ...] | None:
+    """Merge `--max-concurrency` into the Role's own caps.
+
+    A flag for an Allowance the Role already caps replaces that cap's
+    concurrency and keeps its Attempt window. A flag for a new Allowance adds a
+    cap holding concurrency alone.
+    """
+    if pairs is None:
+        return None
+    merged = {cap.allowance: cap for cap in role.allowance_caps}
+    for allowance, count in pairs:
+        existing = merged.get(allowance)
+        if existing is None:
+            merged[allowance] = config.AllowanceCap(
+                allowance=allowance, max_concurrency=count
+            )
+        else:
+            merged[allowance] = dataclasses.replace(
+                existing, max_concurrency=count
+            )
+    return tuple(merged.values())
 
 
 def _compaction_of(candidate: selection.Candidate) -> str:
@@ -153,6 +268,10 @@ def _apply_overrides(role: Role, options: DispatchOptions) -> Role:
         min_context=options.min_context,
         prefer=options.prefer,
         cost_bases=options.cost_bases,
+        exclude_allowances=options.exclude_allowances,
+        allowance_caps=_caps_with_concurrency(role, options.concurrency_caps),
+        requires_capabilities=options.requires_capabilities,
+        fair_use_allowances=options.fair_use_allowances,
     )
 
 
@@ -169,6 +288,7 @@ def _write_attempt_record(
         "alias": candidate.alias,
         "context_tokens": candidate.route.context_tokens,
         "cost_basis": candidate.route.cost_basis,
+        "route": selection.describe_candidate(candidate),
         "compaction": _compaction_of(candidate),
         "artifact_empty": artifact_empty,
         "outcome": {
@@ -212,9 +332,9 @@ def execute_walk(
         # Selection runs again here on purpose. A later Route can differ in
         # width, so every Attempt derives its own Alias and environment.
         try:
-            if options.model is not None:
-                # Model mode. The caller chose, so there is one Candidate and
-                # no failover order to walk.
+            if options.models is not None:
+                # Model mode. The caller chose, and the order it named is the
+                # failover order. Nothing here scores or re-sorts.
                 answer = (
                     None
                     if profile.is_direct
@@ -222,14 +342,15 @@ def execute_walk(
                         host, role.axis, prefer=role.prefer
                     )
                 )
-                candidate = selection.candidate_for_named_model(
-                    model_id=options.model,
+                candidates = selection.candidates_for_named_models(
+                    model_ids=options.models,
                     role=role,
                     profile=profile,
                     answer=answer,
                     max_context=options.max_context,
+                    allowance=options.allowance,
                 )
-                candidates = [candidate]
+                candidate = selection.candidate_at(candidates, index)
             else:
                 if profile.is_direct:
                     raise selection.NoRoute(
@@ -238,7 +359,9 @@ def execute_walk(
                         "--model. See ADR 0007.",
                         filter_name="direct_profile_needs_a_model",
                     )
-                candidates = selection.select_for_role(host, role)
+                candidates = selection.select_for_role(
+                    host, role, allowance=options.allowance
+                )
                 candidate = selection.candidate_at(candidates, index)
         except selection.NoRoute as exc:
             # Nothing is broken. The world has no capacity this Role accepts.
@@ -275,7 +398,14 @@ def execute_walk(
         )
         summary = artifact.capture_artifact(host, run, baseline)
         _write_attempt_record(run, number, candidate, outcome, summary.empty)
-        ledger.record_attempt_cost(run.run_id, outcome.cost_usd or 0.0)
+        # Record the Allowance this Attempt drew on, so a later Dispatch can
+        # count draws per credential. See ADR 0008.
+        ledger.record_attempt_cost(
+            run.run_id,
+            outcome.cost_usd or 0.0,
+            allowance=candidate.route.allowance,
+            at=host.now(),
+        )
 
         if artifact.cold_result_warning(
             summary, lane_reported_success=outcome.klass == "ok"
@@ -310,6 +440,7 @@ def execute_walk(
                 alias=candidate.alias,
                 context_tokens=candidate.route.context_tokens,
                 cost_basis=candidate.route.cost_basis,
+                route=selection.describe_candidate(candidate),
                 compaction=_compaction_of(candidate),
                 outcome=outcome,
                 artifact_empty=provably_empty,
@@ -354,6 +485,146 @@ def execute_walk(
     return document
 
 
+def dry_run(
+    host: Host,
+    role: Role,
+    profile: Profile,
+    options: DispatchOptions,
+) -> dict[str, Any]:
+    """Resolve the Route this Dispatch would use, and report what it would draw.
+
+    Runs Selection and stops. Writes no Run, records no ledger row, launches
+    nothing and spends nothing.
+
+    `resolved` holds the Candidate list in failover order, so the first entry is
+    the Route that would serve. Each entry states its Allowance, where that key
+    came from, both rates and the score.
+
+    Warning: this reports no allowance headroom, and it cannot. Nothing `lane`
+    reads knows how much of a credential remains. Read
+    `litellm-maintainer entitlements --json` for what is withheld and when it
+    refills. `lane` does not call that command: budget state belongs to the
+    sibling, and pacing a plan against it belongs to the caller. See ADR 0006.
+    """
+    document: dict[str, Any] = {
+        "status": "dry_run",
+        "role": role.name,
+        "profile": profile.name,
+        "axis": role.axis,
+        "accepted_cost_bases": sorted(role.cost_bases),
+        "excluded_allowances": sorted(role.exclude_allowances),
+        "pinned_allowance": options.allowance,
+        "required_capabilities": sorted(role.requires_capabilities),
+        "named_fair_use_allowances": sorted(role.fair_use_allowances),
+        "allowance_caps": [
+            dataclasses.asdict(cap) for cap in role.allowance_caps
+        ],
+        "cap_counts_this_tool_only": (
+            "An allowance cap counts this tool's own Dispatches. A Subagent, a"
+            " plain `claude` session and any other client draw on the same"
+            " credential and are invisible here, so a cap that is not reached"
+            " does not prove headroom."
+        ),
+        "allowance_state_from": "litellm-maintainer entitlements --json",
+    }
+    try:
+        if options.models is not None:
+            answer = (
+                None
+                if profile.is_direct
+                else guidance.fetch_guidance(host, role.axis, prefer=role.prefer)
+            )
+            candidates = selection.candidates_for_named_models(
+                model_ids=options.models,
+                role=role,
+                profile=profile,
+                answer=answer,
+                max_context=options.max_context,
+                allowance=options.allowance,
+            )
+            document["mode"] = "model"
+        else:
+            if profile.is_direct:
+                raise selection.NoRoute(
+                    f"no route: profile {profile.name!r} is direct, so "
+                    "Guidance cannot score it. Name the model with --model. "
+                    "See ADR 0007.",
+                    filter_name="direct_profile_needs_a_model",
+                )
+            candidates = selection.select_for_role(
+                host, role, allowance=options.allowance
+            )
+            document["mode"] = "role"
+    except selection.NoRoute as exc:
+        document["status"] = "no_route"
+        document["no_route"] = exc.as_dict()
+        return document
+
+    document["resolved"] = selection.describe_candidate(candidates[0])
+    document["routes_available"] = len(candidates)
+    document["allowances"] = _allowance_rollup(candidates)
+    shown = candidates[1 : 1 + DRY_RUN_FAILOVER_CAP]
+    document["failover"] = [_brief_candidate(c) for c in shown]
+    hidden = max(0, len(candidates) - 1 - len(shown))
+    if hidden:
+        # Say what was dropped. A truncated list that does not say so reads as
+        # the whole failover order.
+        document["failover_not_shown"] = hidden
+    return document
+
+
+def _brief_candidate(candidate: selection.Candidate) -> dict[str, Any]:
+    """One later Candidate, in the few fields a failover order needs."""
+    route = candidate.route
+    return {
+        "alias": candidate.alias,
+        "allowance": route.allowance,
+        "cost_basis": route.cost_basis,
+        "output_usd_per_1m_tokens": route.output_usd_per_1m_tokens,
+        "score": route.score,
+        "window": candidate.window,
+    }
+
+
+def _allowance_rollup(
+    candidates: Sequence[selection.Candidate],
+) -> list[dict[str, Any]]:
+    """How much of the failover order each Allowance holds.
+
+    This is the view the reported gap asked for: not "may I spend?" but "which
+    of my credentials would this draw on?". It answers for this Dispatch only.
+    It states no headroom, because nothing this tool reads knows any.
+    """
+    order: list[str] = []
+    grouped: dict[str, list[selection.Candidate]] = {}
+    for candidate in candidates:
+        key = candidate.route.allowance
+        if key not in grouped:
+            grouped[key] = []
+            order.append(key)
+        grouped[key].append(candidate)
+    rollup: list[dict[str, Any]] = []
+    for key in order:
+        members = grouped[key]
+        rates = [
+            c.route.output_usd_per_1m_tokens
+            for c in members
+            if c.route.output_usd_per_1m_tokens is not None
+        ]
+        rollup.append(
+            {
+                "allowance": key,
+                "allowance_source": members[0].route.allowance_source,
+                "routes": len(members),
+                "first_at_index": candidates.index(members[0]),
+                "cost_bases": sorted({c.route.cost_basis for c in members}),
+                "output_usd_per_1m_tokens_min": min(rates) if rates else None,
+                "output_usd_per_1m_tokens_max": max(rates) if rates else None,
+            }
+        )
+    return rollup
+
+
 def _spawn_supervisor(host: Host, run: runs.Run) -> int:
     """Start the process that runs the walk for a detached Dispatch."""
     cmd = [sys.executable, "-m", "lane.cli", SUPERVISE_COMMAND, run.run_id]
@@ -370,7 +641,6 @@ def _spawn_supervisor(host: Host, run: runs.Run) -> int:
 def run_dispatch(args: argparse.Namespace, host: Host, role: Role) -> int:
     """Create the Run, then either walk it here or hand it to a supervisor."""
     profile = resolve_profile(load_profiles(args.profiles), args.profile)
-    briefing = read_briefing(args.brief)
     options = DispatchOptions(
         accept=args.accept,
         permission_mode=args.permission_mode,
@@ -382,13 +652,26 @@ def run_dispatch(args: argparse.Namespace, host: Host, role: Role) -> int:
         min_context=args.min_context,
         prefer=args.prefer,
         cost_bases=_parse_cost_bases(args.cost_basis),
-        model=args.model,
+        models=_parse_list(args.model),
         max_context=args.max_context,
+        allowance=args.allowance,
+        exclude_allowances=_parse_list(args.exclude_allowance),
+        concurrency_caps=_parse_concurrency(args.max_concurrency),
+        requires_capabilities=_parse_list(args.requires_capability),
+        fair_use_allowances=_parse_list(args.allow_fair_use),
         roles_path=str(args.roles) if args.roles else None,
         profiles_path=str(args.profiles) if args.profiles else None,
     )
     role = _apply_overrides(role, options)
 
+    if args.dry_run:
+        # Resolve and report. No Run directory, no ledger row, no launch. The
+        # Briefing is not read either: a dry run answers which Route would
+        # serve, and that answer does not depend on the text.
+        _emit(dry_run(host, role, profile, options), args.format)
+        return EXIT_OK
+
+    briefing = read_briefing(args.brief)
     run = runs.create_run(
         host,
         role=role.name,

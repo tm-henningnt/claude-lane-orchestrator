@@ -29,6 +29,30 @@ from lane.host import Host
 # this suffix held a 1,000,000-token window.
 WIDE_SUFFIX = "[1m]"
 
+# Appended to a fair-use refusal. The Cost Basis of such a Route is truthful and
+# says nothing about the risk, so a caller reading money alone would take the
+# refusal for a mistake.
+_FAIR_USE_NOTE = (
+    "A fair-use Allowance is unmetered with no number stating the line, so its "
+    "cost_basis reads what bills it and is not the part that matters. Name it "
+    "in the Role's fair_use_allowances, or pin it with --allowance, the way "
+    "`metered` and `passthrough` must each be named. Pace bulk work there."
+)
+
+# Appended to an allowance refusal when the key came from `provider_id` rather
+# than from Guidance. Such a key names a provider and not a credential, so it
+# collapses every declared Route into one bucket, and excluding the bucket
+# excludes every credential inside it. A caller must be told, or it will read a
+# coarse refusal as a precise one. See ADR 0008.
+#
+# Measured 2026-07-28: the sibling now publishes `allowance_id` on every Route,
+# so this note is unreachable against a current proxy. It stays for an older one.
+_COARSE_KEY_NOTE = (
+    "Warning: read allowance_source before you act on this. A key from "
+    "provider_id names a provider, not a credential, so it collapses every "
+    "Route the operator declared into one bucket."
+)
+
 
 class NoRoute(LaneError):
     """No Route satisfies the Role.
@@ -46,11 +70,15 @@ class NoRoute(LaneError):
         answer: GuidanceAnswer | None = None,
         accepted_cost_bases: tuple[str, ...] = (),
         offered_cost_bases: tuple[str, ...] = (),
+        dropped: tuple[Candidate, ...] = (),
     ) -> None:
         super().__init__(message)
         self.filter_name = filter_name
         self.accepted_cost_bases = accepted_cost_bases
         self.offered_cost_bases = offered_cost_bases
+        # What the emptying filter threw away. A caller replanning needs to know
+        # which Allowances were on offer and what each would have drawn.
+        self.dropped = dropped
         self.withdrawn = answer.withdrawn if answer else ()
         self.warnings = answer.warnings if answer else ()
         self.removed_last_run = answer.removed_last_run if answer else ()
@@ -72,6 +100,10 @@ class NoRoute(LaneError):
             "routes_stated": self.routes_stated,
             "accepted_cost_bases": list(self.accepted_cost_bases),
             "offered_cost_bases": list(self.offered_cost_bases),
+            "offered_allowances": sorted(
+                {candidate.route.allowance for candidate in self.dropped}
+            ),
+            "dropped": [describe_candidate(c) for c in self.dropped],
             "withdrawn": list(self.withdrawn),
             "earliest_refill_at": refills[0] if refills else None,
             "removed_last_run": list(self.removed_last_run),
@@ -94,6 +126,34 @@ class Candidate:
     alias: str
     env: dict[str, str]
     window: int | None
+
+
+def describe_candidate(candidate: Candidate) -> dict[str, object]:
+    """One Candidate, as the dict a caller reads before it spends.
+
+    Warning: a rate whose `rate_is_list_price` is true is a burn rate, never a
+    bill. On a flat-rate Route it states the relative draw on an allowance that
+    is already paid for. Rank on it; never sum it into an invoice.
+    """
+    route = candidate.route
+    return {
+        "alias": candidate.alias,
+        "allowance": route.allowance,
+        "allowance_source": route.allowance_source,
+        "fair_use": route.fair_use,
+        "cost_basis": route.cost_basis,
+        "input_usd_per_1m_tokens": route.input_usd_per_1m_tokens,
+        "output_usd_per_1m_tokens": route.output_usd_per_1m_tokens,
+        "rate_source": route.rate_source,
+        "rate_is_list_price": route.rate_is_list_price,
+        "score": route.score,
+        "score_source": route.score_source,
+        "capabilities": list(route.capabilities),
+        "context_tokens": route.context_tokens,
+        "max_output_tokens": route.max_output_tokens,
+        "window": candidate.window,
+        "compaction": "off" if candidate.env else "on",
+    }
 
 
 def _width_lever_applies(route: Route, role: Role) -> bool:
@@ -164,14 +224,29 @@ def build_candidate(route: Route, role: Role) -> Candidate:
     )
 
 
-def select_candidates(answer: GuidanceAnswer, role: Role) -> list[Candidate]:
+def select_candidates(
+    answer: GuidanceAnswer,
+    role: Role,
+    *,
+    host: Host | None = None,
+    allowance: str | None = None,
+) -> list[Candidate]:
     """Filter Guidance Routes to the ordered Candidate list for a Role.
 
-    Build a Candidate per Route, in Guidance order. When the Role needs
-    width, drop a Candidate that cannot hold above `NARROW_BUDGET`. When
-    the Role states a minimum context, drop a Candidate below it. Raise
-    `NoRoute`, naming the filter, when a stage empties the list. Never
+    Build a Candidate per Route, in Guidance order, then apply each filter in
+    this order: Cost Basis, the pinned Allowance, excluded Allowances, the
+    per-Allowance caps, required capabilities, width, minimum context.
+
+    Money stays first. A Route the Role may not spend on is never a Candidate,
+    whatever else it offers.
+
+    Raise `NoRoute`, naming the filter, when a stage empties the list. Never
     relax the Role's requirement to keep a Candidate alive.
+
+    Pass `host` to apply the per-Allowance caps; without it the cap stage is
+    skipped, because a count needs a clock and the ledger. Pass `allowance` to
+    pin one Allowance, which the caller chose. Nothing here re-sorts: `lane`
+    never spreads load across Allowances. See ADR 0006.
     """
     candidates = [build_candidate(route, role) for route in answer.routes]
     if not candidates:
@@ -210,8 +285,81 @@ def select_candidates(answer: GuidanceAnswer, role: Role) -> list[Candidate]:
             answer=answer,
             accepted_cost_bases=tuple(sorted(allowed)),
             offered_cost_bases=tuple(offered),
+            dropped=tuple(candidates),
         )
     candidates = affordable
+
+    if allowance is not None:
+        pinned = [c for c in candidates if c.route.allowance == allowance]
+        if not pinned:
+            raise NoRoute(
+                f"no route: {len(candidates)} affordable route(s) were callable "
+                f"for axis {answer.axis!r}, and none is on allowance "
+                f"{allowance!r}. The callable Routes are on "
+                f"{_allowances_of(candidates)}.",
+                filter_name="allowance",
+                answer=answer,
+                dropped=tuple(candidates),
+            )
+        candidates = pinned
+
+    if role.exclude_allowances:
+        barred = set(role.exclude_allowances)
+        permitted = [c for c in candidates if c.route.allowance not in barred]
+        if not permitted:
+            raise NoRoute(
+                f"no route: every affordable Route for axis {answer.axis!r} is "
+                f"on an allowance role {role.name!r} excludes. It excludes "
+                f"{', '.join(sorted(barred))}; the callable Routes are on "
+                f"{_allowances_of(candidates)}. "
+                + _coarse_note_for(candidates),
+                filter_name="allowance_excluded",
+                answer=answer,
+                dropped=tuple(candidates),
+            )
+        candidates = permitted
+
+    named = _named_fair_use(role, allowance)
+    unnamed = [c for c in candidates if c.route.fair_use and c.route.allowance not in named]
+    if unnamed:
+        kept = [c for c in candidates if c not in unnamed]
+        if not kept:
+            raise NoRoute(
+                f"no route: every remaining Route for axis {answer.axis!r} is on "
+                f"a fair-use allowance role {role.name!r} has not named: "
+                f"{', '.join(sorted({c.route.allowance for c in unnamed}))}. "
+                + _FAIR_USE_NOTE,
+                filter_name="fair_use",
+                answer=answer,
+                dropped=tuple(unnamed),
+            )
+        candidates = kept
+
+    if host is not None and role.allowance_caps:
+        candidates = _apply_caps(candidates, role, answer, host)
+
+    if role.requires_capabilities:
+        required = set(role.requires_capabilities)
+        capable = [
+            c for c in candidates if required.issubset(set(c.route.capabilities))
+        ]
+        if not capable:
+            offered_caps = sorted(
+                {cap for c in candidates for cap in c.route.capabilities}
+            )
+            raise NoRoute(
+                f"no route: {len(candidates)} route(s) survived the allowance "
+                f"filters for axis {answer.axis!r}, but none states every "
+                f"capability role {role.name!r} requires. It requires "
+                f"{', '.join(sorted(required))}; the callable Routes state "
+                f"{', '.join(offered_caps) or 'none'}. Guidance reports a "
+                "capability per model, and a Route the operator declared may "
+                "state none at all.",
+                filter_name="capabilities",
+                answer=answer,
+                dropped=tuple(candidates),
+            )
+        candidates = capable
 
     if role.needs_width:
         callable_count = len(candidates)
@@ -225,6 +373,7 @@ def select_candidates(answer: GuidanceAnswer, role: Role) -> list[Candidate]:
                 "above the narrow budget.",
                 filter_name="needs_width",
                 answer=answer,
+                dropped=tuple(candidates),
             )
         candidates = wide_enough
 
@@ -240,10 +389,105 @@ def select_candidates(answer: GuidanceAnswer, role: Role) -> list[Candidate]:
                 f"min_context={floor} for role {role.name!r}.",
                 filter_name="min_context",
                 answer=answer,
+                dropped=tuple(candidates),
             )
         candidates = met_floor
 
     return candidates
+
+
+def _coarse_note_for(candidates: Sequence[Candidate]) -> str:
+    """The coarse-key warning, but only where a key is actually coarse.
+
+    Guidance publishes `allowance_id` now, so most refusals name a real
+    credential. Warning about `provider_id` there would teach a caller to
+    distrust a key that is exact.
+    """
+    if any(c.route.allowance_source == "provider_id" for c in candidates):
+        return _COARSE_KEY_NOTE
+    return ""
+
+
+def _named_fair_use(role: Role, allowance: str | None) -> set[str]:
+    """The fair-use Allowances this Dispatch has named, so may reach.
+
+    A Role names one in `fair_use_allowances`. Pinning with `--allowance` names
+    one too: pinning is unambiguous, and it is the shortest way to say "run this
+    one there". Nothing else counts, because failing over into a fair-use host
+    is exactly what the flag exists to stop.
+    """
+    named = set(role.fair_use_allowances)
+    if allowance is not None:
+        named.add(allowance)
+    return named
+
+
+def _allowances_of(candidates: Sequence[Candidate]) -> str:
+    """The Allowances a Candidate list covers, with each key's source."""
+    seen = {
+        f"{c.route.allowance} (from {c.route.allowance_source})"
+        for c in candidates
+    }
+    return ", ".join(sorted(seen))
+
+
+def _apply_caps(
+    candidates: list[Candidate],
+    role: Role,
+    answer: GuidanceAnswer,
+    host: Host,
+) -> list[Candidate]:
+    """Drop a Candidate whose Allowance has reached one of the Role's caps.
+
+    Read each cap against the ledger. A concurrency cap counts Lanes in flight
+    on the Allowance now. An Attempt cap counts Attempts inside the cap's own
+    window.
+
+    Warning: both counts cover this tool's own Dispatches only. Anything else
+    drawing on the same credential is invisible here, so a cap that is not
+    reached does not prove headroom. See ADR 0008.
+    """
+    from lane import ledger
+
+    kept: list[Candidate] = []
+    reasons: list[str] = []
+    for candidate in candidates:
+        allowance = candidate.route.allowance
+        cap = role.cap_for(allowance)
+        if cap is None:
+            kept.append(candidate)
+            continue
+        if cap.max_concurrency is not None:
+            in_flight = ledger.lanes_in_flight_on(host, allowance)
+            if in_flight >= cap.max_concurrency:
+                reasons.append(
+                    f"{allowance}: {in_flight} Lane(s) in flight, cap "
+                    f"{cap.max_concurrency}"
+                )
+                continue
+        if cap.max_attempts is not None and cap.window_seconds is not None:
+            made = ledger.attempts_on(host, allowance, cap.window_seconds)
+            if made >= cap.max_attempts:
+                reasons.append(
+                    f"{allowance}: {made} Attempt(s) in the last "
+                    f"{cap.window}, cap {cap.max_attempts}"
+                )
+                continue
+        kept.append(candidate)
+
+    if not kept:
+        raise NoRoute(
+            f"no route: every remaining Route for axis {answer.axis!r} is on an "
+            f"allowance that has reached a cap role {role.name!r} declares. "
+            + "; ".join(reasons)
+            + ". Warning: a cap counts this tool's own Dispatches only, so it "
+            "is a cap on `lane` and never the provider's ceiling. Wait for the "
+            "window to clear, raise the cap, or name another allowance.",
+            filter_name="allowance_cap",
+            answer=answer,
+            dropped=tuple(candidates),
+        )
+    return kept
 
 
 def candidate_at(candidates: Sequence[Candidate], index: int) -> Candidate:
@@ -264,6 +508,8 @@ def candidate_at(candidates: Sequence[Candidate], index: int) -> Candidate:
 def select_for_role(
     host: Host,
     role: Role,
+    *,
+    allowance: str | None = None,
 ) -> list[Candidate]:
     """Fetch Guidance for a Role and return its ordered Candidate list.
 
@@ -275,7 +521,7 @@ def select_for_role(
     answer = fetch_guidance(
         host, role.axis, prefer=role.prefer
     )
-    return select_candidates(answer, role)
+    return select_candidates(answer, role, host=host, allowance=allowance)
 
 
 def candidate_for_named_model(
@@ -285,6 +531,7 @@ def candidate_for_named_model(
     profile: Profile,
     answer: GuidanceAnswer | None,
     max_context: int | None = None,
+    allowance: str | None = None,
 ) -> Candidate:
     """Build the one Candidate for a model the caller named.
 
@@ -334,6 +581,44 @@ def candidate_for_named_model(
             offered_cost_bases=(route.cost_basis,),
         )
 
+    if route.allowance in set(role.exclude_allowances):
+        raise NoRoute(
+            f"no route: model {model_id!r} is on allowance "
+            f"{route.allowance!r} (from {route.allowance_source}), which role "
+            f"{role.name!r} excludes. "
+            + (
+                _COARSE_KEY_NOTE
+                if route.allowance_source == "provider_id"
+                else ""
+            ),
+            filter_name="allowance_excluded",
+            answer=answer,
+        )
+
+    # Naming a model is not naming its Allowance. A caller can know it wants
+    # this model and not know the host is fair-use, exactly as it can not know
+    # what the model costs. So this guard holds in Model mode, like the spend
+    # guard beside it.
+    if route.fair_use and route.allowance not in _named_fair_use(role, allowance):
+        raise NoRoute(
+            f"no route: model {model_id!r} is on fair-use allowance "
+            f"{route.allowance!r}, which role {role.name!r} has not named. "
+            + _FAIR_USE_NOTE,
+            filter_name="fair_use",
+            answer=answer,
+        )
+
+    missing = set(role.requires_capabilities) - set(route.capabilities)
+    if missing:
+        raise NoRoute(
+            f"no route: model {model_id!r} states no "
+            f"{', '.join(sorted(missing))} capability, and role {role.name!r} "
+            f"requires it. The model states "
+            f"{', '.join(route.capabilities) or 'none'}.",
+            filter_name="capabilities",
+            answer=answer,
+        )
+
     candidate = build_candidate(route, role)
     if max_context is not None:
         candidate = _with_stated_window(candidate, max_context, role)
@@ -356,6 +641,59 @@ def candidate_for_named_model(
             answer=answer,
         )
     return candidate
+
+
+def candidates_for_named_models(
+    *,
+    model_ids: Sequence[str],
+    role: Role,
+    profile: Profile,
+    answer: GuidanceAnswer | None,
+    max_context: int | None = None,
+    allowance: str | None = None,
+) -> list[Candidate]:
+    """Build the ordered Candidate list for the models the caller named.
+
+    Model mode with failover. Keep the caller's order: it stated the failover
+    order, and nothing here scores or re-sorts.
+
+    Warning: one named model that fails a guard refuses the whole Dispatch. A
+    caller that named three models and silently received two has lost the fact
+    it most needed, and would read a walk over two Routes as a walk over three.
+    So the refusal names the model and the guard that stopped it.
+
+    Controlling which Allowance drains no longer costs failover. Before this,
+    naming a model was the only way to choose the Allowance, and a named model
+    dispatched once. See ADR 0007.
+    """
+    if not model_ids:
+        raise NoRoute(
+            "no route: --model was given no model id.",
+            filter_name="model_not_named",
+            answer=answer,
+        )
+    seen: set[str] = set()
+    candidates: list[Candidate] = []
+    for model_id in model_ids:
+        if model_id in seen:
+            raise NoRoute(
+                f"no route: --model names {model_id!r} twice. A repeated model "
+                "is not a second Route, so the walk would retry one refusal.",
+                filter_name="model_repeated",
+                answer=answer,
+            )
+        seen.add(model_id)
+        candidates.append(
+            candidate_for_named_model(
+                model_id=model_id,
+                role=role,
+                profile=profile,
+                answer=answer,
+                max_context=max_context,
+                allowance=allowance,
+            )
+        )
+    return candidates
 
 
 def _find_route(model_id: str, answer: GuidanceAnswer | None) -> Route | None:
@@ -397,6 +735,9 @@ def _route_from_declared(declared: DeclaredModel, profile: Profile) -> Route:
         score=None,
         reason=None,
         refills_at=None,
+        # A direct Profile is one credential, so the Profile name is a true
+        # allowance key rather than the `provider_id` fallback.
+        allowance_is_profile=True,
     )
 
 
