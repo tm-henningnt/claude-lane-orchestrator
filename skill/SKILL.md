@@ -449,8 +449,15 @@ demoted Route stays reachable by its exact Alias, exactly like an exhausted
 one, because demotion never rewrites the sibling's Generated Config.
 
 `"headroom"` cannot appear unless the operator turns `demote_at_full` on. It
-defaults off. `lane` reads this field and reports it. It reads nothing else
-from it.
+defaults off.
+
+`lane` reads one value from this field, and only to decide whether to keep a
+Route. A Route whose only reason is `"headroom"` stays a Candidate, because a
+demotion is a report rather than a measured refusal, and dropping it would
+refuse a Dispatch on a Reading. Such a Candidate reports `recommendable: false`
+beside its reason, so it never reads as an ordinary Route. Every other reason
+drops the Route, including `null` and any value this build does not know. See
+ADR 0009.
 
 Read `filter` first. It names what emptied the list:
 

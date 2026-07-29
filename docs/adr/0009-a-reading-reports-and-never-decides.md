@@ -108,3 +108,41 @@ parent and no one figure would be true of both.
 is policy, and policy belongs to the orchestrator. See ADR 0006 and ADR 0008
 for the wider argument that `lane` enforces a declared constraint and never
 schedules across Allowances on its own.
+
+## Amendment, 2026-07-29: a demotion is not a refusal, so it drops no Route
+
+This record was contradicted by the code on the day it was written. The sibling
+answered our reply the same day, and the answer named the contradiction.
+
+Selection dropped every Route whose `recommendable` was false. That is right for
+a measured refusal. Keeping such a Route would burn an Attempt on a refusal the
+sibling already made and reported.
+
+A demotion is not a measured refusal. The sibling documented
+`not_recommended_because` in full, and it separates the two. `"exhausted"` is a
+measurement: the sibling called the Offering and was told no. `"headroom"` is a
+report, and the sibling states so itself: it travels through a hand-written
+mapping and a source that documents no contract, and either can rot. A demoted
+Route stays reachable by its exact Alias.
+
+So dropping a Route on `"headroom"` refuses a Dispatch on the strength of a
+Reading. This record forbids exactly that. Verified 2026-07-29 with a crafted
+Guidance document: a Route carrying `"headroom"` was dropped the same way as a
+measured exhaustion.
+
+Selection now keeps a Route whose only reason is `"headroom"`, and reports the
+demotion, so a kept Route never reads as an ordinary one. Every other reason
+still drops, and that includes a reason this build does not know. A reason with
+no name is not evidence of a report, and a value the sibling adds later must not
+become kept capacity by silence.
+
+Nothing fires today. `demote_at_full` defaults off, and it is off on this
+machine. The fix is for the day somebody turns it on, when the failure would
+otherwise be silent: work would stop on a figure nobody can check, through a
+path nobody designed.
+
+One part stays unverified. `callable_now` is a row-level field, and whether the
+sibling sets it false when every Route in a row is demoted is unknown here,
+because the setting is off. So `callable_now` and `available` are untouched, and
+a row reporting `callable_now: false` still drops. Ask the sibling rather than
+guess, and do not write a guard against an answer nobody has.

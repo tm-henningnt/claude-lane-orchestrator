@@ -507,9 +507,15 @@ Each withdrawn Route also carries `not_recommended_because`. It reads `null`,
 said no. `"headroom"` is a report, not a measurement — it comes from a
 hand-mapped source, and it appears only where the operator turns
 `demote_at_full` on, which defaults off. The sibling checks the three in that
-order, so a fact always outranks a report. `lane` reports the field and reads
-nothing else from it. A later Reading never clears a measured exhaustion, and a
-demoted Route stays reachable by its exact Alias, the same as an exhausted one.
+order, so a fact always outranks a report. A later Reading never clears a
+measured exhaustion, and a demoted Route stays reachable by its exact Alias, the
+same as an exhausted one.
+
+`lane` reads one value from the field. A Route whose only reason is `"headroom"`
+stays a Candidate, and reports `recommendable: false` beside its reason. A
+demotion is a report, so dropping it would refuse a Dispatch on a Reading. Every
+other reason drops the Route, including `null` and a value this build does not
+know. See ADR 0009.
 
 ## Warning: a Lane can run any command the operator can
 

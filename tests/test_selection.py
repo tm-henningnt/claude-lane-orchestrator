@@ -811,6 +811,58 @@ def test_describe_candidate_reports_absence_when_the_route_has_no_reading() -> N
     assert described["tier"] is None
 
 
+def test_describe_candidate_reports_a_kept_demotion_so_it_never_looks_ordinary() -> None:
+    """A demoted Route survived `parse_guidance`; `describe_candidate` must say why."""
+    answer = parse_guidance(
+        guidance_document(
+            [
+                guidance_row(
+                    "model-1",
+                    [
+                        guidance_route(
+                            "demoted-route",
+                            "provider-a",
+                            recommendable=False,
+                            not_recommended_because="headroom",
+                        )
+                    ],
+                )
+            ]
+        )
+    )
+    described = describe_candidate(build_candidate(answer.routes[0], PLAIN))
+    assert described["recommendable"] is False
+    assert described["not_recommended_because"] == "headroom"
+
+
+def test_the_candidate_order_holds_a_demoted_route_in_place_in_the_middle() -> None:
+    """A kept demotion changes no order: it keeps its position in failover order."""
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route("claude-route-a", "provider-a"),
+                    guidance_route(
+                        "claude-route-b",
+                        "provider-b",
+                        recommendable=False,
+                        not_recommended_because="headroom",
+                    ),
+                    guidance_route("claude-route-c", "provider-c"),
+                ],
+            )
+        ]
+    )
+    answer = parse_guidance(document)
+    candidates = select_candidates(answer, PLAIN)
+    assert [c.alias for c in candidates] == [
+        "claude-route-a",
+        "claude-route-b",
+        "claude-route-c",
+    ]
+
+
 def test_the_candidate_order_is_identical_with_without_and_reversed_readings() -> None:
     """The refusal this feature rests on: Selection never sorts on a Reading.
 

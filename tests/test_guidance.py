@@ -367,6 +367,167 @@ def test_the_withdrawal_record_reports_no_category_when_guidance_states_none() -
     assert entry["not_recommended_because"] is None
 
 
+# --- a demoted Route is a report, and ADR 0009 forbids refusing on one -----
+
+
+def test_a_route_demoted_only_for_headroom_is_kept_not_withdrawn() -> None:
+    """`"headroom"` names a report, not a measured refusal. Keep the Route."""
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "demoted-route",
+                        "provider-a",
+                        recommendable=False,
+                        not_recommended_because="headroom",
+                    )
+                ],
+            )
+        ]
+    )
+    answer = parse_guidance(document)
+    assert [route.alias for route in answer.routes] == ["demoted-route"]
+    assert answer.withdrawn == ()
+
+
+def test_a_route_not_recommendable_for_exhaustion_is_still_dropped() -> None:
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "exhausted-route",
+                        "provider-a",
+                        recommendable=False,
+                        not_recommended_because="exhausted",
+                    )
+                ],
+            )
+        ]
+    )
+    answer = parse_guidance(document)
+    assert answer.routes == ()
+    assert {entry["alias"] for entry in answer.withdrawn} == {"exhausted-route"}
+
+
+def test_a_route_not_recommendable_for_health_is_still_dropped() -> None:
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "excluded-route",
+                        "provider-a",
+                        recommendable=False,
+                        not_recommended_because="health",
+                    )
+                ],
+            )
+        ]
+    )
+    answer = parse_guidance(document)
+    assert answer.routes == ()
+    assert {entry["alias"] for entry in answer.withdrawn} == {"excluded-route"}
+
+
+def test_a_route_not_recommendable_with_no_reason_stated_is_dropped() -> None:
+    """The conservative case: no reason stated means drop, not keep."""
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "unexplained-route",
+                        "provider-a",
+                        recommendable=False,
+                        not_recommended_because=None,
+                    )
+                ],
+            )
+        ]
+    )
+    answer = parse_guidance(document)
+    assert answer.routes == ()
+    assert {entry["alias"] for entry in answer.withdrawn} == {"unexplained-route"}
+
+
+def test_a_route_not_recommendable_with_an_unknown_reason_is_dropped() -> None:
+    """A future reason this build does not know must not silently become kept."""
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "future-reason-route",
+                        "provider-a",
+                        recommendable=False,
+                        not_recommended_because="something_new",
+                    )
+                ],
+            )
+        ]
+    )
+    answer = parse_guidance(document)
+    assert answer.routes == ()
+    assert {entry["alias"] for entry in answer.withdrawn} == {"future-reason-route"}
+
+
+def test_a_demoted_route_that_is_also_unavailable_is_still_dropped() -> None:
+    """The headroom exemption covers `recommendable` alone, never `available`."""
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "unavailable-demoted-route",
+                        "provider-a",
+                        available=False,
+                        recommendable=False,
+                        not_recommended_because="headroom",
+                    )
+                ],
+            )
+        ]
+    )
+    answer = parse_guidance(document)
+    assert answer.routes == ()
+    assert {entry["alias"] for entry in answer.withdrawn} == {
+        "unavailable-demoted-route"
+    }
+
+
+def test_a_demoted_route_in_an_uncallable_row_is_still_dropped() -> None:
+    """The headroom exemption covers `recommendable` alone, never `callable_now`."""
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "uncallable-demoted-route",
+                        "provider-a",
+                        recommendable=False,
+                        not_recommended_because="headroom",
+                    )
+                ],
+                callable_now=False,
+            )
+        ]
+    )
+    answer = parse_guidance(document)
+    assert answer.routes == ()
+    assert {entry["alias"] for entry in answer.withdrawn} == {
+        "uncallable-demoted-route"
+    }
+
+
 def test_the_answer_counts_what_it_dropped(guidance_doc: dict[str, object]) -> None:
     """Regression. Both counters stayed at zero, so no filter could be named.
 

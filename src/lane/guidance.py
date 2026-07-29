@@ -63,6 +63,12 @@ class Route:
     # the Route will refuse. Some Routes bill to the calling client's own
     # credential, so one caller draining an allowance must not remove the Alias
     # for everyone else. That is why `available` can stay true here.
+    #
+    # `recommendable` also goes false for a Route Guidance only demoted: its
+    # `not_recommended_because` then reads `"headroom"`, a REPORT built from a
+    # Reading, not a measured refusal. ADR 0009 forbids `lane` from refusing a
+    # Dispatch on a Reading, so a Route demoted for that reason alone is kept.
+    # See `parse_guidance` for the exact rule.
     recommendable: bool = True
     exhausted: bool = False
 
@@ -267,16 +273,33 @@ def parse_guidance(document: dict[str, Any]) -> GuidanceAnswer:
 
     Check `schema_version` first. Raise `UnsupportedSchema` on an unknown
     major. Flatten `rows` in order, keeping route order inside each row.
-    Drop a Route when `callable_now` is false, `available` is false, or
-    `recommendable` is false.
+    Drop a Route when `callable_now` is false, or `available` is false, or
+    `recommendable` is false for any reason except `not_recommended_because
+    == "headroom"`.
 
     Warning: `recommendable` is the one of the three that does not follow from
     the others. A Route can be served and callable by exact Alias and still
-    refuse, because a recorded quota exhaustion has not cleared. Keeping it
-    would burn an Attempt on a refusal this tool was told about in advance.
-    Measured 2026-07-28 on the operator's proxy: `recommendable` tracked
-    `available` on all 79 Routes, so the test is inert today and correct the day
-    a client-billed allowance runs dry.
+    refuse, because a recorded quota exhaustion has not cleared. Keeping such a
+    Route would burn an Attempt on a refusal this tool was told about in
+    advance. Measured 2026-07-28 on the operator's proxy: `recommendable`
+    tracked `available` on all 79 Routes, so the test was inert then and is
+    correct the day a client-billed allowance runs dry.
+
+    A Route demoted only for `"headroom"` is the one exception, and it is kept
+    rather than dropped. That value means Guidance's own `demote_at_full`
+    setting saw the Route's Binding Window read 100% and reports it. It is a
+    REPORT built from a Reading, not a measured refusal, so dropping it would
+    let `lane` refuse a Dispatch on a Reading, which ADR 0009 forbids. Every
+    other value `not_recommended_because` carries, including `null` and any
+    value this build does not know, still drops the Route: an unstated or
+    unrecognised reason is read as a measured refusal, not as a report to trust.
+
+    `callable_now` is a field of the row, not of one Route. Whether the
+    sibling can set it false when every Route in a row is demoted for
+    `"headroom"` is unverified: `demote_at_full` is off on this machine, so
+    the case cannot be produced or tested. This module makes no guess about
+    it and applies no separate rule: a row read `callable_now: false` still
+    drops every Route inside it, headroom or not.
     """
     schema_version = document["schema_version"]
     major = _major(schema_version)
@@ -294,10 +317,14 @@ def parse_guidance(document: dict[str, Any]) -> GuidanceAnswer:
     for row in _field(document, "rows", "document"):
         for route in _row_routes(row):
             stated += 1
+            demoted_only_for_headroom = (
+                not route.recommendable
+                and route.not_recommended_because == "headroom"
+            )
             if (
                 not route.callable_now
                 or not route.available
-                or not route.recommendable
+                or (not route.recommendable and not demoted_only_for_headroom)
             ):
                 dropped += 1
                 withdrawn.append(

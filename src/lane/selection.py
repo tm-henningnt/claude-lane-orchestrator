@@ -140,6 +140,13 @@ def describe_candidate(candidate: Candidate) -> dict[str, object]:
     beyond what the caller does on its own; this function does not parse it.
     `tier` is the scale label beside it, and is absent on most Routes that do
     carry a Reading.
+
+    `recommendable` and `not_recommended_because` are copied unchanged too.
+    Most Candidates carry `recommendable: true` and no reason. A Candidate
+    carrying `recommendable: false` survived `parse_guidance` only because its
+    `not_recommended_because` read `"headroom"` — a demotion kept, not a fault
+    fixed. Reporting the two fields here is what tells a caller and a later
+    reviewer that a kept Candidate was demoted, not ordinary.
     """
     route = candidate.route
     return {
@@ -150,6 +157,8 @@ def describe_candidate(candidate: Candidate) -> dict[str, object]:
         "cost_basis": route.cost_basis,
         "headroom": route.headroom,
         "tier": route.tier,
+        "recommendable": route.recommendable,
+        "not_recommended_because": route.not_recommended_because,
         "input_usd_per_1m_tokens": route.input_usd_per_1m_tokens,
         "output_usd_per_1m_tokens": route.output_usd_per_1m_tokens,
         "rate_source": route.rate_source,
