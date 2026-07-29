@@ -500,6 +500,17 @@ A `no_route` result carries what a replan needs — the filter that emptied the
 list, the Cost Bases accepted against those offered, every withdrawn Route with
 its reason, and the soonest refill time.
 
+Each withdrawn Route also carries `not_recommended_because`. It reads `null`,
+`"health"`, `"exhausted"` or `"headroom"`, and it is non-null exactly when
+`recommendable` is false. `"health"` is a fact: the Offering is Excluded.
+`"exhausted"` is a measured refusal: a sibling call reached the Offering and it
+said no. `"headroom"` is a report, not a measurement — it comes from a
+hand-mapped source, and it appears only where the operator turns
+`demote_at_full` on, which defaults off. The sibling checks the three in that
+order, so a fact always outranks a report. `lane` reports the field and reads
+nothing else from it. A later Reading never clears a measured exhaustion, and a
+demoted Route stays reachable by its exact Alias, the same as an exhausted one.
+
 ## Warning: a Lane can run any command the operator can
 
 A Lane runs with `bypassPermissions` by default. The print mode cannot
@@ -535,10 +546,11 @@ lane dispatch --role planner --brief brief.md --cwd . --model <first>,<second>,<
 ```
 
 Check which Route would serve, and which credential it would draw on, without
-launching anything:
+launching anything. `--brief` is not required here: a dry run reads no
+Briefing.
 
 ```
-lane dispatch --role bulk --brief brief.md --dry-run
+lane dispatch --role bulk --dry-run
 ```
 
 It reports the resolved Route, a rollup per Allowance, and the next few Routes in

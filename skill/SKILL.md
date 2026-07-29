@@ -250,8 +250,9 @@ refills.
 
 ## Check a Dispatch before you launch it
 
-`lane dispatch --role <r> --brief <path> --dry-run` runs Selection and stops. It
-writes no Run, launches nothing and spends nothing.
+`lane dispatch --role <r> --dry-run` runs Selection and stops. It writes no
+Run, launches nothing and spends nothing. `--brief` is not required: a dry run
+reads no Briefing, so it needs none.
 
 Read four things:
 
@@ -417,6 +418,39 @@ each would have drawn.
 
 Use those to invalidate the *other* work you queued against the same capacity.
 A withdrawal that broke this Dispatch has probably broken your next three.
+
+#### `not_recommended_because`: why one withdrawn Route was not recommendable
+
+Each entry in `withdrawn` carries this field. It names the fact that made the
+Route not `recommendable`, so you tell a measured refusal from a report
+without opening Health State.
+
+It holds one of four values: `null`, `"health"`, `"exhausted"`, `"headroom"`.
+It is non-null exactly when `recommendable` is `false`, and `null` exactly
+when `recommendable` is `true`. The two fields never disagree.
+
+- `"health"` — the Offering is Excluded. A fact about the Offering, not a
+  measurement.
+- `"exhausted"` — a recorded quota exhaustion has not cleared. A MEASURED
+  refusal: the sibling called the Offering and it refused.
+- `"headroom"` — the sibling's `demote_at_full` setting is on, and this
+  Route's Binding Window reads 100%. A REPORT, not a measurement: it travels
+  through a hand-written Policy mapping and a source that documents no
+  contract, and either can go stale.
+
+The sibling checks the three in that order, so a fact always outranks a report.
+An Excluded or exhausted Route names its own cause, even where a Headroom also
+reads 100% for the same Route. `lane` performs no such check: it copies the
+field the sibling stated.
+
+Two rules follow. A Reading never clears an exhaustion: a Route measured as
+exhausted stays not recommendable however low a later Reading reads. And a
+demoted Route stays reachable by its exact Alias, exactly like an exhausted
+one, because demotion never rewrites the sibling's Generated Config.
+
+`"headroom"` cannot appear unless the operator turns `demote_at_full` on. It
+defaults off. `lane` reads this field and reports it. It reads nothing else
+from it.
 
 Read `filter` first. It names what emptied the list:
 
