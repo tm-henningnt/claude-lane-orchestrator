@@ -259,7 +259,12 @@ Read four things:
   score and the window it would hold.
 - `allowances` — a rollup: how many Routes each credential holds, and where in
   the failover order each one first appears. This is the answer to "which of my
-  allowances would this draw on?".
+  allowances would this draw on?". Three further keys carry the Reading:
+  `headroom_used_percent_seen` (the distinct shares its Routes reported),
+  `routes_without_headroom` (how many reported none) and
+  `headroom_oldest_age_seconds` (the age of the oldest reading). No single
+  figure is stated per Allowance, because a Sub-allowance can bind tighter than
+  its parent.
 - `failover` — the next few Routes. `failover_not_shown` counts the rest, so a
   truncated list never reads as the whole order.
 - `no_route`, when Selection emptied the list. A dry run reports it rather than
@@ -272,8 +277,24 @@ paid for. Rank on it; never sum it into a total. `rate_source` says where the
 figure came from: `feed`, `reference` (another vendor's price for the same model)
 or `operator`.
 
-A dry run reports no allowance headroom, and it cannot. Nothing `lane` reads
-knows how much of a credential remains.
+A dry run reports the Reading Guidance stated for each Route: how drawn its
+Allowance is, as a hand-mapped source measured it. Read `litellm-maintainer
+entitlements --json` for the window breakdown and an Allowance's own state;
+`lane` does not fetch either.
+
+### Four rules for reading a Reading
+
+- Absence is unknown, never free. A Route reporting no Reading is unmeasured,
+  not untouched.
+- A share is scale-free. Read the scale label beside it. Most measured Routes
+  carry no label, so expect it to be absent.
+- A Reading lags and reserves nothing. Another caller can spend from the same
+  credential between the reading and your Dispatch.
+- A Route's Reading binds for that Route alone. A Route capped inside a
+  Sub-allowance can report a worse figure than its parent Allowance.
+
+See the sibling's own `model-routing` skill for how a Reading is measured and
+what else Guidance states beside it.
 
 ## Requiring a capability
 

@@ -239,6 +239,134 @@ def test_fetch_guidance_passes_the_built_command_to_the_host(
     ]
 
 
+# --- the Reading: headroom, tier, and the coarse withdrawal category -------
+
+
+def test_a_route_reads_headroom_and_tier_defensively() -> None:
+    """A Reading is opaque. `lane` copies it whole and reads no key of its own.
+
+    A sub-key this build does not name must still survive the read, so the
+    fixture below carries one Guidance has not documented to any consumer.
+    """
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "only-route",
+                        "provider-a",
+                        headroom={
+                            "used_percent": 90.0,
+                            "window_minutes": 60,
+                            "resets_at": "2026-07-29T22:00:00+00:00",
+                            "age_seconds": 4942,
+                            "an_unnamed_future_subkey": "keep-me",
+                        },
+                        tier="<seat-tier>",
+                    )
+                ],
+            )
+        ]
+    )
+    route = parse_guidance(document).routes[0]
+    assert route.headroom == {
+        "used_percent": 90.0,
+        "window_minutes": 60,
+        "resets_at": "2026-07-29T22:00:00+00:00",
+        "age_seconds": 4942,
+        "an_unnamed_future_subkey": "keep-me",
+    }
+    assert route.tier == "<seat-tier>"
+
+
+def test_a_route_stating_no_reading_reports_absence() -> None:
+    """Absence is the common live case, and it must read as unknown, not zero."""
+    document = guidance_document(
+        [guidance_row("model-1", [guidance_route("only-route", "provider-a")])]
+    )
+    route = parse_guidance(document).routes[0]
+    assert route.headroom is None
+    assert route.tier is None
+
+
+def test_an_older_document_without_headroom_or_tier_still_parses() -> None:
+    """The sibling adds a field without raising `schema_version`.
+
+    Deleting the keys, rather than merely not setting them, proves the read
+    is defensive and not merely relying on the test builder's own default.
+    """
+    document = guidance_document(
+        [guidance_row("model-1", [guidance_route("only-route", "provider-a")])]
+    )
+    del document["rows"][0]["routes"][0]["headroom"]
+    del document["rows"][0]["routes"][0]["tier"]
+    route = parse_guidance(document).routes[0]
+    assert route.headroom is None
+    assert route.tier is None
+
+
+def test_the_large_capture_carries_no_reading_and_still_parses(
+    guidance_doc: dict[str, object],
+) -> None:
+    """The older, untouched capture is the proof the `.get` reads work.
+
+    It holds none of the Reading fields on purpose, so it must not be
+    refreshed. See the ticket's test-data decision.
+    """
+    answer = parse_guidance(guidance_doc)
+    assert answer.routes, "the fixture must still yield Routes"
+    assert all(route.headroom is None for route in answer.routes)
+    assert all(route.tier is None for route in answer.routes)
+
+
+def test_the_withdrawal_record_states_the_coarse_category_beside_the_reason() -> None:
+    """The category is the read that survives the day the specific reason goes."""
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "withdrawn-route",
+                        "provider-a",
+                        recommendable=False,
+                        exhausted=True,
+                        reason="quota_exhausted",
+                        not_recommended_because="health",
+                    )
+                ],
+            )
+        ]
+    )
+    answer = parse_guidance(document)
+    entry = answer.withdrawn[0]
+    assert entry["reason"] == "quota_exhausted"
+    assert entry["not_recommended_because"] == "health"
+
+
+def test_the_withdrawal_record_reports_no_category_when_guidance_states_none() -> None:
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "withdrawn-route",
+                        "provider-a",
+                        recommendable=False,
+                        exhausted=True,
+                        reason="quota_exhausted",
+                    )
+                ],
+            )
+        ]
+    )
+    answer = parse_guidance(document)
+    entry = answer.withdrawn[0]
+    assert entry["not_recommended_because"] is None
+
+
 def test_the_answer_counts_what_it_dropped(guidance_doc: dict[str, object]) -> None:
     """Regression. Both counters stayed at zero, so no filter could be named.
 

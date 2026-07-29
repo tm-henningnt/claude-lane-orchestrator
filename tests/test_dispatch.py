@@ -13,9 +13,30 @@ from pathlib import Path
 
 import pytest
 
-from lane import dispatch, guidance, ledger, runs
+from lane import dispatch, guidance, ledger, runs, selection
 from lane.config import Role, load_roles, resolve_role
-from tests.conftest import FakeHost, fixture_json, fixture_text
+from tests.conftest import (
+    FakeHost,
+    fixture_json,
+    fixture_text,
+    guidance_document,
+    guidance_route,
+    guidance_row,
+)
+
+PLAIN_ROLE = Role(name="quick", axis="coding")
+
+
+def _candidates_from_routes(
+    routes: list[dict[str, object]],
+) -> list[selection.Candidate]:
+    """Build Candidates the way Selection would, from inline Route bodies.
+
+    Every Route lands on its own Allowance unless the body sets a shared
+    `allowance_id`, so a caller controls grouping by naming that field.
+    """
+    answer = guidance.parse_guidance(guidance_document([guidance_row("model-1", routes)]))
+    return [selection.build_candidate(route, PLAIN_ROLE) for route in answer.routes]
 
 
 def _args(tmp_path: Path, config_dir: Path, brief: Path, **over: object) -> argparse.Namespace:
@@ -462,3 +483,152 @@ def test_a_named_chain_advances_on_a_refusal(
     assert tried == free, (
         "the walk must try each named model in the caller's order"
     )
+
+
+# --- an Allowance states its distinct Readings ------------------------------
+
+
+def test_the_rollup_states_the_distinct_set_and_the_count_without_a_reading() -> None:
+    """The ticket's own case: four Routes report one share, two report none.
+
+    The rollup must yield the distinct set with one entry and a count of two.
+    No key on this Allowance may hold a single summary figure for the share.
+    """
+    routes = [
+        guidance_route(
+            f"claude-provider-{n}",
+            "provider-a",
+            allowance_id="pool:shared",
+            headroom={"used_percent": 40.0, "age_seconds": 5.0},
+        )
+        for n in range(4)
+    ] + [
+        guidance_route(f"claude-provider-none-{n}", "provider-a", allowance_id="pool:shared")
+        for n in range(2)
+    ]
+    candidates = _candidates_from_routes(routes)
+
+    rollup = dispatch._allowance_rollup(candidates)
+
+    assert len(rollup) == 1
+    entry = rollup[0]
+    assert entry["headroom_used_percent_seen"] == [40.0]
+    assert entry["routes_without_headroom"] == 2
+    assert entry["headroom_oldest_age_seconds"] == 5.0
+    for forbidden in (
+        "headroom_used_percent_min",
+        "headroom_used_percent_max",
+        "headroom_used_percent_avg",
+        "headroom_used_percent",
+    ):
+        assert forbidden not in entry, f"{forbidden} is a single summary figure"
+
+
+def test_the_rollup_sorts_and_dedupes_distinct_shares() -> None:
+    routes = [
+        guidance_route(
+            "claude-a",
+            "provider-b",
+            allowance_id="pool:b",
+            headroom={"used_percent": 90.0, "age_seconds": 1.0},
+        ),
+        guidance_route(
+            "claude-b",
+            "provider-b",
+            allowance_id="pool:b",
+            headroom={"used_percent": 10.0, "age_seconds": 30.0},
+        ),
+        guidance_route(
+            "claude-c",
+            "provider-b",
+            allowance_id="pool:b",
+            headroom={"used_percent": 90.0, "age_seconds": 2.0},
+        ),
+    ]
+    candidates = _candidates_from_routes(routes)
+
+    entry = dispatch._allowance_rollup(candidates)[0]
+
+    assert entry["headroom_used_percent_seen"] == [10.0, 90.0]
+    assert entry["routes_without_headroom"] == 0
+    assert entry["headroom_oldest_age_seconds"] == 30.0
+
+
+def test_the_rollup_reports_no_reading_when_none_of_its_routes_carry_one() -> None:
+    routes = [
+        guidance_route("claude-a", "provider-c", allowance_id="pool:c"),
+        guidance_route("claude-b", "provider-c", allowance_id="pool:c"),
+    ]
+    candidates = _candidates_from_routes(routes)
+
+    entry = dispatch._allowance_rollup(candidates)[0]
+
+    assert entry["headroom_used_percent_seen"] == []
+    assert entry["routes_without_headroom"] == 2
+    assert entry["headroom_oldest_age_seconds"] is None
+
+
+def test_the_rollup_reads_a_reading_defensively_when_a_subkey_is_absent() -> None:
+    """A Reading is an opaque mapping. A missing sub-key must not raise."""
+    routes = [
+        guidance_route(
+            "claude-a",
+            "provider-d",
+            allowance_id="pool:d",
+            headroom={"an_unnamed_future_subkey": "keep-me"},
+        ),
+    ]
+    candidates = _candidates_from_routes(routes)
+
+    entry = dispatch._allowance_rollup(candidates)[0]
+
+    assert entry["headroom_used_percent_seen"] == []
+    assert entry["routes_without_headroom"] == 0, (
+        "this Route did report a Reading, just not this sub-key"
+    )
+    assert entry["headroom_oldest_age_seconds"] is None
+
+
+def test_brief_candidate_carries_headroom_and_tier_like_describe_candidate() -> None:
+    """Ticket 02's carried-over criterion: one shape, one code path."""
+    routes = [
+        guidance_route(
+            "claude-a",
+            "provider-e",
+            allowance_id="pool:e",
+            headroom={"used_percent": 12.0},
+            tier="<seat-tier>",
+        ),
+        guidance_route("claude-b", "provider-e", allowance_id="pool:e"),
+    ]
+    candidates = _candidates_from_routes(routes)
+
+    described = selection.describe_candidate(candidates[0])
+    brief = dispatch._brief_candidate(candidates[0])
+    assert brief["headroom"] == described["headroom"]
+    assert brief["tier"] == described["tier"]
+
+    bare_brief = dispatch._brief_candidate(candidates[1])
+    assert bare_brief["headroom"] is None
+    assert bare_brief["tier"] is None
+
+
+def test_the_dry_run_document_carries_the_headroom_advisory(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The advisory rides beside the cap-counts-this-tool-only warning.
+
+    An agent reads the rules without opening a README.
+    """
+    host, args, _work = wired
+    args = _args(
+        args.cwd.parent, config_dir, Path(args.brief), role="bulk", dry_run=True
+    )
+    dispatch.run_dispatch(args, host, _role(config_dir, "bulk"))
+    document = json.loads(capsys.readouterr().out)
+
+    assert document["headroom_advisory"] == dispatch.HEADROOM_ADVISORY
+    assert "cap_counts_this_tool_only" in document
+    assert document["allowances"], "the rollup keys are exercised elsewhere"

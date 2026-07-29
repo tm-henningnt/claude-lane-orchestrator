@@ -100,7 +100,7 @@ _Avoid_: entitlement, tier, price, plan
 The credential a draw bills to. It is identified by the credential, never by
 the provider: two subscriptions with one vendor are two Allowances, and one
 running dry says nothing about the other. This is the unit of scarcity when
-every paid Route is flat-rate, because the limit is headroom per credential
+every paid Route is flat-rate, because the limit is the Reading per credential
 rather than money.
 
 Guidance names it per Route in `allowance_id`. Where it states none, `lane`
@@ -108,6 +108,16 @@ falls back to `provider_id` and reports the fallback in `allowance_source`. Read
 those two fields together, never the key alone: a key from `provider_id` names a
 provider, so it collapses every declared Route into one bucket. See ADR 0008.
 _Avoid_: provider, account, pool, entitlement, credential
+
+**Reading**:
+One report of how drawn an Allowance is, as a source the operator mapped by
+hand measured it. Guidance states it per Route, in `headroom`, with an
+optional scale label in `tier`; print the label verbatim and rank nothing by
+it. A Reading is never the remainder: it lags, it reserves nothing, and its
+absence means unknown rather than free. Read the Route's figure, never the
+Allowance's, because a Route capped inside a Sub-allowance reports the worse
+of the two windows. See ADR 0009.
+_Avoid_: quota, budget, remaining, capacity, usage
 
 **Wide Alias**:
 The Alias that yields a model's full context window in a name-reading

@@ -542,8 +542,14 @@ lane dispatch --role bulk --brief brief.md --dry-run
 ```
 
 It reports the resolved Route, a rollup per Allowance, and the next few Routes in
-the failover order. It states no allowance headroom, because nothing `lane` reads
-knows any.
+the failover order. Each Route carries its Reading, when Guidance states one:
+how drawn its Allowance is, as a hand-mapped source measured it. The rollup
+carries three further keys per Allowance: `headroom_used_percent_seen` (the
+distinct shares its Routes reported), `routes_without_headroom` (how many
+reported none) and `headroom_oldest_age_seconds` (the age of the oldest
+reading). It states no single figure per Allowance, because a Sub-allowance
+can bind tighter than its parent. For the window breakdown and an Allowance's
+own state, read `litellm-maintainer entitlements --json`.
 
 Keep a bulk batch off one allowance, or hold it to two concurrent Lanes:
 

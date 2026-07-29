@@ -29,7 +29,19 @@ import sys
 
 # Files that may hold real identifiers. `.scratch/` is gitignored, so it never
 # reaches a commit; it is listed for the manual run over a working tree.
-EXEMPT_PREFIXES = (".scratch/", "scripts/check-redaction.py")
+#
+# This script is exempt because it states the patterns it searches for. Its test
+# is exempt for the same reason: a test that proves a real identifier is refused
+# must hold that identifier. The alternative is to build each one by
+# concatenation, which hides from a reader what the test actually asserts.
+#
+# Warning: keep this list to files whose whole purpose is to name the forbidden
+# shapes. Every other test writes the shape, for example `<seat-tier>`.
+EXEMPT_PREFIXES = (
+    ".scratch/",
+    "scripts/check-redaction.py",
+    "tests/test_redaction.py",
+)
 
 # A provider or vendor whose name would disclose a subscription. Extend this
 # list when the proxy serves a new one.
@@ -73,6 +85,25 @@ PROVIDERS = (
 REDACTED_MARKERS = ("<", "provider-", "model-")
 
 ALIAS_PATTERN = re.compile(r"claude-[a-z0-9]+(?:-[a-z0-9.]+){2,}", re.I)
+
+# A seat label names a subscription tier, not a model. The Alias pattern above
+# needs two suffix groups, so a seat label with one suffix group passes it. A
+# label of the shape `claude-max-5x` has one suffix group and is the gap this
+# pattern closes.
+#
+# This pattern covers one shape only: `<vendor>-max-<n>x`, the tier name a
+# proxy profile assigns to a seat. It does not cover `<vendor>-plus`. A real
+# `-plus` seat label is always a vendor name plus a suffix, and PROVIDER_PATTERN
+# below already refuses every vendor name. Anchoring `-plus` here too would
+# only duplicate that check, at the cost of matching ordinary English: an
+# unanchored `-plus` branch also refused `cost-plus`, plain prose this
+# repository writes often, since it discusses Cost Basis.
+#
+# The placeholder `<seat-tier>` must still pass. It carries no vendor name and
+# no digit, so the pattern below does not match it.
+SEAT_PATTERN = re.compile(
+    r"(?<![a-z0-9-])[a-z][a-z0-9]*-max-\d+x(?![a-z0-9-])", re.I
+)
 
 # Warning: a provider name must not match inside an English word.
 #
@@ -126,9 +157,9 @@ def staged_content(path: str) -> str:
         return ""
 
 
-def _is_redacted(alias: str) -> bool:
-    """Whether a matched Alias is already a placeholder, not a real one."""
-    return any(marker in alias.lower() for marker in REDACTED_MARKERS)
+def _is_redacted(match_text: str) -> bool:
+    """Whether a matched string is already a placeholder, not a real one."""
+    return any(marker in match_text.lower() for marker in REDACTED_MARKERS)
 
 
 def findings_in(path: str, body: str) -> list[str]:
@@ -137,12 +168,15 @@ def findings_in(path: str, body: str) -> list[str]:
         for pattern, label in (
             (ALIAS_PATTERN, "a real Alias"),
             (PROVIDER_PATTERN, "a provider name"),
+            (SEAT_PATTERN, "a seat label"),
             (PRICE_PATTERN, "a price"),
         ):
             match = pattern.search(line)
             if match is None:
                 continue
-            if pattern is ALIAS_PATTERN and _is_redacted(match.group(0)):
+            if pattern in (ALIAS_PATTERN, SEAT_PATTERN) and _is_redacted(
+                match.group(0)
+            ):
                 continue
             found.append(
                 f"{path}:{number} holds {label}: {match.group(0)!r}\n"

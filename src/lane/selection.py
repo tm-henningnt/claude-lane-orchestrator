@@ -134,6 +134,12 @@ def describe_candidate(candidate: Candidate) -> dict[str, object]:
     Warning: a rate whose `rate_is_list_price` is true is a burn rate, never a
     bill. On a flat-rate Route it states the relative draw on an allowance that
     is already paid for. Rank on it; never sum it into an invoice.
+
+    `headroom` is copied from the Route unchanged: an opaque mapping, or
+    `None` when the Route stated no Reading. Never read a key inside it here
+    beyond what the caller does on its own; this function does not parse it.
+    `tier` is the scale label beside it, and is absent on most Routes that do
+    carry a Reading.
     """
     route = candidate.route
     return {
@@ -142,6 +148,8 @@ def describe_candidate(candidate: Candidate) -> dict[str, object]:
         "allowance_source": route.allowance_source,
         "fair_use": route.fair_use,
         "cost_basis": route.cost_basis,
+        "headroom": route.headroom,
+        "tier": route.tier,
         "input_usd_per_1m_tokens": route.input_usd_per_1m_tokens,
         "output_usd_per_1m_tokens": route.output_usd_per_1m_tokens,
         "rate_source": route.rate_source,

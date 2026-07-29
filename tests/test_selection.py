@@ -771,6 +771,130 @@ def test_a_repeated_model_is_refused() -> None:
     assert caught.value.as_dict()["filter"] == "model_repeated"
 
 
+# --- the Reading: reported, never decided on --------------------------------
+
+
+def test_describe_candidate_carries_headroom_and_tier_unchanged() -> None:
+    """The opaque copy. A sub-key this build does not name must survive it."""
+    answer = parse_guidance(
+        guidance_document(
+            [
+                guidance_row(
+                    "model-1",
+                    [
+                        guidance_route(
+                            "a-route",
+                            "provider-a",
+                            headroom={
+                                "used_percent": 61.0,
+                                "an_unnamed_future_subkey": "keep-me",
+                            },
+                            tier="<seat-tier>",
+                        )
+                    ],
+                )
+            ]
+        )
+    )
+    described = describe_candidate(build_candidate(answer.routes[0], PLAIN))
+    assert described["headroom"] == {
+        "used_percent": 61.0,
+        "an_unnamed_future_subkey": "keep-me",
+    }
+    assert described["tier"] == "<seat-tier>"
+
+
+def test_describe_candidate_reports_absence_when_the_route_has_no_reading() -> None:
+    route = _route()
+    described = describe_candidate(build_candidate(route, PLAIN))
+    assert described["headroom"] is None
+    assert described["tier"] is None
+
+
+def test_the_candidate_order_is_identical_with_without_and_reversed_readings() -> None:
+    """The refusal this feature rests on: Selection never sorts on a Reading.
+
+    Three Guidance answers offer the same three Routes, in the same Guidance
+    order, differing only in what each Route's Reading says. The Candidate
+    order must be the Guidance order every time.
+    """
+    aliases = ["claude-route-a", "claude-route-b", "claude-route-c"]
+
+    def _routes(headrooms: list[dict[str, object] | None]) -> list[dict[str, object]]:
+        return [
+            guidance_route(alias, f"provider-{alias[-1]}", headroom=headroom)
+            for alias, headroom in zip(aliases, headrooms)
+        ]
+
+    no_readings = parse_guidance(
+        guidance_document([guidance_row("model-1", _routes([None, None, None]))])
+    )
+    ascending = parse_guidance(
+        guidance_document(
+            [
+                guidance_row(
+                    "model-1",
+                    _routes(
+                        [
+                            {"used_percent": 10.0},
+                            {"used_percent": 50.0},
+                            {"used_percent": 90.0},
+                        ]
+                    ),
+                )
+            ]
+        )
+    )
+    reversed_readings = parse_guidance(
+        guidance_document(
+            [
+                guidance_row(
+                    "model-1",
+                    _routes(
+                        [
+                            {"used_percent": 90.0},
+                            {"used_percent": 50.0},
+                            {"used_percent": 10.0},
+                        ]
+                    ),
+                )
+            ]
+        )
+    )
+
+    order_none = [c.alias for c in select_candidates(no_readings, PLAIN)]
+    order_ascending = [c.alias for c in select_candidates(ascending, PLAIN)]
+    order_reversed = [c.alias for c in select_candidates(reversed_readings, PLAIN)]
+
+    assert order_none == aliases
+    assert order_ascending == aliases
+    assert order_reversed == aliases
+
+
+def test_a_rejected_cost_basis_stays_rejected_whatever_the_reading_says() -> None:
+    """A Reading never overrides the spend guard. See ADR 0006."""
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "wide-open-but-metered",
+                        "provider-a",
+                        cost_basis="metered",
+                        headroom={"used_percent": 0.0},
+                        tier="<seat-tier>",
+                    )
+                ],
+            )
+        ]
+    )
+    answer = parse_guidance(document)
+    with pytest.raises(NoRoute) as caught:
+        select_candidates(answer, _role_with(("free", "flat_rate")))
+    assert caught.value.as_dict()["filter"] == "cost_basis"
+
+
 def test_describe_candidate_marks_a_burn_rate_as_a_burn_rate() -> None:
     """A flat-rate rate states relative draw, never a bill.
 

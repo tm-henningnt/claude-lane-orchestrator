@@ -173,6 +173,12 @@ def guidance_route(alias: str, provider: str, **overrides: Any) -> dict[str, Any
         # credentials behind one provider passes `allowance_id` itself.
         "allowance_id": f"provider:{provider}",
         "fair_use": False,
+        # Since 2026-07-29 Guidance states a Reading (`headroom`) and a scale
+        # label (`tier`) per Route. Absence is the default: it is the common
+        # live case, and it is what proves the `.get` reads work against an
+        # older proxy that sends neither field.
+        "headroom": None,
+        "tier": None,
         "input_usd_per_1m_tokens": 0,
         "output_usd_per_1m_tokens": 0,
         "rate_source": "feed",

@@ -173,3 +173,11 @@ Guidance published the key on 2026-07-28, so `allowance_source` reads `guidance`
 against a current proxy and the coarse-key warning no longer fires. The fallback
 stays for an older one. Delete it when no proxy in use predates the field, and
 delete the warning with it: a warning that cannot fire still costs a reader.
+
+## Amendment, 2026-07-29: `lane` now reports a Reading
+
+The sentence above, "it reports no headroom, because nothing this tool reads
+knows any," is superseded. The sibling now publishes a Reading per Route, and
+`lane` reads it and reports it. See ADR 0009 for the record: `lane` reports
+the Reading and decides nothing with it, so the enforcement argument in this
+record is unchanged.

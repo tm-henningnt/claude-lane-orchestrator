@@ -58,6 +58,17 @@ SUPERVISE_COMMAND = "supervise"
 # silent.
 DRY_RUN_FAILOVER_CAP = 8
 
+# Beside `cap_counts_this_tool_only`: the rules a caller needs before it reads
+# a headroom figure, so it does not need to open a README to learn them.
+HEADROOM_ADVISORY = (
+    "Read a headroom figure by four rules. Absence means unknown; it is never"
+    " free capacity. A share is scale-free: read the scale label in the `tier`"
+    " field beside it, because the label is often absent. A figure lags the"
+    " truth: it never"
+    " reserves capacity for you. A Route's figure binds that Route alone, and"
+    " never its Allowance."
+)
+
 
 @dataclass(frozen=True)
 class DispatchOptions:
@@ -500,11 +511,13 @@ def dry_run(
     the Route that would serve. Each entry states its Allowance, where that key
     came from, both rates and the score.
 
-    Warning: this reports no allowance headroom, and it cannot. Nothing `lane`
-    reads knows how much of a credential remains. Read
-    `litellm-maintainer entitlements --json` for what is withheld and when it
-    refills. `lane` does not call that command: budget state belongs to the
-    sibling, and pacing a plan against it belongs to the caller. See ADR 0006.
+    Warning: this reports the Reading each Route's Guidance answer stated, and
+    it reads that Reading, but decides nothing from it. `lane` never sorts,
+    demotes or refuses a Route on one. Read
+    `litellm-maintainer entitlements --json` for the window breakdown behind a
+    Reading and for the Allowance's own state; this tool fetches neither one.
+    Pacing a plan against that state belongs to the caller. See ADR 0006 and
+    ADR 0009.
     """
     document: dict[str, Any] = {
         "status": "dry_run",
@@ -526,6 +539,7 @@ def dry_run(
             " does not prove headroom."
         ),
         "allowance_state_from": "litellm-maintainer entitlements --json",
+        "headroom_advisory": HEADROOM_ADVISORY,
     }
     try:
         if options.models is not None:
@@ -574,7 +588,12 @@ def dry_run(
 
 
 def _brief_candidate(candidate: selection.Candidate) -> dict[str, Any]:
-    """One later Candidate, in the few fields a failover order needs."""
+    """One later Candidate, in the few fields a failover order needs.
+
+    `headroom` and `tier` carry the same shape and the same key names as
+    `selection.describe_candidate`. One datum has one shape, so a caller reads
+    it with one code path whether it came from `resolved` or from here.
+    """
     route = candidate.route
     return {
         "alias": candidate.alias,
@@ -583,6 +602,8 @@ def _brief_candidate(candidate: selection.Candidate) -> dict[str, Any]:
         "output_usd_per_1m_tokens": route.output_usd_per_1m_tokens,
         "score": route.score,
         "window": candidate.window,
+        "headroom": route.headroom,
+        "tier": route.tier,
     }
 
 
@@ -593,7 +614,27 @@ def _allowance_rollup(
 
     This is the view the reported gap asked for: not "may I spend?" but "which
     of my credentials would this draw on?". It answers for this Dispatch only.
-    It states no headroom, because nothing this tool reads knows any.
+
+    It also reports the Reading each member Candidate's Route stated. `lane`
+    reads that Reading and decides nothing from it: it never sorts, demotes or
+    refuses a Route on one. Read `litellm-maintainer entitlements --json` for
+    the window breakdown behind a Reading and for the Allowance's own state;
+    this tool fetches neither one. See ADR 0006 and ADR 0009.
+
+    It states no single figure for the Allowance from that Reading: no
+    minimum, no maximum, no average. `output_usd_per_1m_tokens_min` and `_max`
+    above set that precedent for a rate. This rollup does not follow it, for
+    two measured reasons. A Sub-allowance binds only for its own Route, so the
+    worst figure on an Allowance is not the Allowance's ceiling. And an
+    Allowance can hold Routes that report a figure beside Routes that report
+    none, as one free plan does on every axis, because that plan slots one
+    quota per model and some models hold no slot.
+
+    Every member here is a surviving Candidate, so every member is admitted
+    and callable. This rollup cannot read full while the capacity works, and
+    it must say so: the sibling project warns the reader of its own Allowance
+    rollup about exactly that trap, and this rollup cannot inherit that
+    warning by staying silent.
     """
     order: list[str] = []
     grouped: dict[str, list[selection.Candidate]] = {}
@@ -611,6 +652,24 @@ def _allowance_rollup(
             for c in members
             if c.route.output_usd_per_1m_tokens is not None
         ]
+        # A Reading is an opaque mapping. Read it defensively: a member can
+        # carry no Reading at all, or a Reading missing the sub-key this
+        # build names.
+        readings = [
+            c.route.headroom for c in members if c.route.headroom is not None
+        ]
+        used_percents = sorted(
+            {
+                reading.get("used_percent")
+                for reading in readings
+                if reading.get("used_percent") is not None
+            }
+        )
+        ages = [
+            reading.get("age_seconds")
+            for reading in readings
+            if reading.get("age_seconds") is not None
+        ]
         rollup.append(
             {
                 "allowance": key,
@@ -620,6 +679,11 @@ def _allowance_rollup(
                 "cost_bases": sorted({c.route.cost_basis for c in members}),
                 "output_usd_per_1m_tokens_min": min(rates) if rates else None,
                 "output_usd_per_1m_tokens_max": max(rates) if rates else None,
+                "headroom_used_percent_seen": used_percents,
+                "routes_without_headroom": sum(
+                    1 for c in members if c.route.headroom is None
+                ),
+                "headroom_oldest_age_seconds": max(ages) if ages else None,
             }
         )
     return rollup

@@ -145,3 +145,14 @@ the shape a plan needs. Reach for the sibling, not for this tool.
 
 Re-measure the `--prefer` behaviour if the sibling changes it to filter. This
 record turns on it being a sort.
+
+## Amendment, 2026-07-29: `lane` reads a Reading, and still decides nothing with it
+
+The sibling now publishes a Reading per Route: how drawn its Allowance is,
+read from a source the operator mapped by hand. `lane` reads the figure and
+reports it, on the resolved Route of a dry run, on every Route in the failover
+order, and on every Attempt a Run records.
+
+The three-column split above is unchanged. `lane` still enforces a declared
+constraint and reports what it drew; it does not sort, demote or refuse a
+Dispatch on a Reading. See ADR 0009 for the full record and the measurements.

@@ -104,6 +104,30 @@ class Route:
     # part that is not safe: a Route here must be named, never failed over into.
     fair_use: bool = False
 
+    # A Reading: one report of how drawn this Route's Allowance is, as a
+    # hand-mapped source measured it. Read defensively, the same way as
+    # `allowance_id` and `fair_use` above.
+    #
+    # This is an opaque mapping. Copy it whole; never build a typed structure
+    # over it and never read a key beyond `used_percent`. The sibling raises
+    # `schema_version` when a field changes meaning or leaves, never when one
+    # arrives, so a structure this build enumerates would silently drop the
+    # next field it adds.
+    #
+    # Absence means unmeasured. It is never zero and never free capacity.
+    headroom: Mapping[str, Any] | None = None
+    # The scale label beside the Reading, such as a seat tier. A share is
+    # scale-free on its own; this says what it is a share of. Guidance leaves
+    # it absent on most Routes that do carry a Reading, so absence here is the
+    # common case, not a fault.
+    tier: str | None = None
+
+    # The coarse withdrawal category, beside the specific `reason` above. The
+    # specific reason is strictly better today; the category is what a caller
+    # reads the day the sibling withdraws a Route on a full Reading, because
+    # that day the specific reason is absent.
+    not_recommended_because: str | None = None
+
     @property
     def allowance(self) -> str:
         """The key this Route's draw is counted against."""
@@ -229,6 +253,10 @@ def _row_routes(row: dict[str, Any]) -> list[Route]:
                 # records why this tool must never rebuild it from an Alias.
                 allowance_id=raw.get("allowance_id"),
                 fair_use=bool(raw.get("fair_use", False)),
+                # Read defensively, the same way as the two fields above.
+                headroom=raw.get("headroom"),
+                tier=raw.get("tier"),
+                not_recommended_because=raw.get("not_recommended_because"),
             )
         )
     return routes
@@ -279,6 +307,7 @@ def parse_guidance(document: dict[str, Any]) -> GuidanceAnswer:
                         "allowance_source": route.allowance_source,
                         "cost_basis": route.cost_basis,
                         "reason": route.reason,
+                        "not_recommended_because": route.not_recommended_because,
                         "refills_at": route.refills_at,
                         "callable_now": route.callable_now,
                         "available": route.available,
