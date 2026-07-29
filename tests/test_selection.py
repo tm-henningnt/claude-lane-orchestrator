@@ -52,6 +52,7 @@ def _route(
         wide_alias=wide_alias,
         context_tokens=context_tokens,
         callable_now=True,
+        not_callable_because=None,
         available=True,
         cost_basis="flat_rate",
         entitlement="per_model",
@@ -833,6 +834,30 @@ def test_describe_candidate_reports_a_kept_demotion_so_it_never_looks_ordinary()
     described = describe_candidate(build_candidate(answer.routes[0], PLAIN))
     assert described["recommendable"] is False
     assert described["not_recommended_because"] == "headroom"
+
+
+def test_describe_candidate_reports_the_row_reason_beside_the_route_reason() -> None:
+    """`not_callable_because` names why the ROW was kept; report it too."""
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "demoted-route",
+                        "provider-a",
+                        recommendable=False,
+                        not_recommended_because="headroom",
+                    )
+                ],
+                callable_now=False,
+            )
+        ]
+    )
+    document["rows"][0]["not_callable_because"] = "headroom"
+    answer = parse_guidance(document)
+    described = describe_candidate(build_candidate(answer.routes[0], PLAIN))
+    assert described["not_callable_because"] == "headroom"
 
 
 def test_the_candidate_order_holds_a_demoted_route_in_place_in_the_middle() -> None:

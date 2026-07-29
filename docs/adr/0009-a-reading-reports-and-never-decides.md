@@ -146,3 +146,67 @@ sibling sets it false when every Route in a row is demoted is unknown here,
 because the setting is off. So `callable_now` and `available` are untouched, and
 a row reporting `callable_now: false` still drops. Ask the sibling rather than
 guess, and do not write a guard against an answer nobody has.
+
+## Second amendment, 2026-07-29: the row gate had the same defect
+
+The sibling answered the open question the same day, and the answer was yes.
+
+`callable_now` is true where a row holds one recommendable Route. A demoted
+Route is not recommendable. So a row whose every Route is demoted reports
+`callable_now: false`, and it reports the same value an all-exhausted row
+reports.
+
+The first amendment therefore fixed half the defect. The per-Route rule kept a
+demoted Route, and the row gate then dropped every Route in a fully demoted row
+before that rule was reached. Work still stopped on the strength of a Reading,
+one level up.
+
+Asking was still right. A guard written on a guess would have keyed on
+`callable_now` alone, which cannot separate a demoted row from an exhausted one.
+Both read false, and the field carries no cause.
+
+The sibling shipped the cause. A row now states `not_callable_because`, with the
+same value set a Route uses. `"headroom"` means every Route in that row is
+demoted only by a Reading, and each stays `available` and not `exhausted`.
+
+So Selection reads the row's reason rather than the row's flag. A row exempted
+for `"headroom"` keeps its Routes, and every other reason drops them, `null` and
+unknown values included. The two rules compose: an exempted row still tests each
+Route, so a mixed row keeps what is merely demoted and drops what was measured.
+
+Two lessons, and the second is the general one.
+
+A flag says a thing happened. A cause says why, and only a cause separates a
+measurement from a report. Where this project must treat the two differently, it
+needs the cause, and a flag alone is not enough however convenient it reads.
+
+And a fix verified at one level can leave the same defect at another. The
+per-Route rule was tested and correct. Nothing tested the row above it, because
+the row gate predated the distinction and looked settled.
+
+### One case still refuses on a Reading, and it is deliberate for now
+
+A row that is not callable states its measured cause, because a fact outranks a
+report. Such a row can hold one Route that no measurement touched: `available`
+is true, `exhausted` is false, and its own reason reads `"headroom"`. The row
+gate drops that Route with the rest of the row.
+
+So this record is not yet honoured in full. That one Route is refused on the
+strength of a Reading.
+
+The shape is reachable in principle. `callable_now` is false whenever no Route
+in a row is recommendable, and a Route is not recommendable when it is exhausted
+OR when it is demoted. A row holding one exhausted Route and one demoted Route
+therefore reports `callable_now: false` with a measured row reason.
+
+It is not fixed yet for two reasons. Nobody has confirmed that the sibling emits
+that shape, and the question is asked. And the obvious fix is larger than it
+looks: if `callable_now` is false exactly when no Route is recommendable, then
+every Route in such a row carries its own reason, and the per-Route rule alone
+already decides each one. The row gate would become redundant. Deleting a gate
+because a derived field is believed to imply another is the coupling ADR 0001
+warns against, and it should not be done on an inference.
+
+Nothing emits the shape today, because `demote_at_full` defaults off.
+`tests/test_guidance.py` pins the current behaviour under a name that says it is
+a limitation, so a later change to it is deliberate rather than accidental.

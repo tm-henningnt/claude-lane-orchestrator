@@ -147,6 +147,11 @@ def describe_candidate(candidate: Candidate) -> dict[str, object]:
     `not_recommended_because` read `"headroom"` — a demotion kept, not a fault
     fixed. Reporting the two fields here is what tells a caller and a later
     reviewer that a kept Candidate was demoted, not ordinary.
+
+    `not_callable_because` is the same report at the ROW level: a Candidate
+    carrying `callable_now: false` survived only because its row's
+    `not_callable_because` read `"headroom"`, meaning every Route in that row
+    was demoted by a Reading and none was measured and refused.
     """
     route = candidate.route
     return {
@@ -159,6 +164,7 @@ def describe_candidate(candidate: Candidate) -> dict[str, object]:
         "tier": route.tier,
         "recommendable": route.recommendable,
         "not_recommended_because": route.not_recommended_because,
+        "not_callable_because": route.not_callable_because,
         "input_usd_per_1m_tokens": route.input_usd_per_1m_tokens,
         "output_usd_per_1m_tokens": route.output_usd_per_1m_tokens,
         "rate_source": route.rate_source,
@@ -742,6 +748,9 @@ def _route_from_declared(declared: DeclaredModel, profile: Profile) -> Route:
         wide_alias=wide,
         context_tokens=declared.context_tokens,
         callable_now=True,
+        # A declared model has no row: the caller named it, so it is always
+        # callable and states no row-level withdrawal reason.
+        not_callable_because=None,
         available=True,
         cost_basis=declared.cost_basis,
         entitlement="declared",

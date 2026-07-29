@@ -134,6 +134,14 @@ class Route:
     # that day the specific reason is absent.
     not_recommended_because: str | None = None
 
+    # The same coarse category, one level up: why the ROW reports
+    # `callable_now: false`, or `None` when it is true. Same value set as
+    # `not_recommended_because`: `null`, `"health"`, `"exhausted"`,
+    # `"headroom"`. `"headroom"` means every Route in this row is demoted only
+    # by a Reading, and each Route is still `available` and not `exhausted`.
+    # See `parse_guidance` for the exact rule.
+    not_callable_because: str | None = None
+
     @property
     def allowance(self) -> str:
         """The key this Route's draw is counted against."""
@@ -211,6 +219,11 @@ def _row_routes(row: dict[str, Any]) -> list[Route]:
     display_name = _field(row, "display_name", "row")
     score = _field(row, "score", "row")
     callable_now = _field(row, "callable_now", "row")
+    # Read with `.get`: the sibling shipped this field additively, under the
+    # same major, on 2026-07-29. A document from before that date states
+    # `callable_now` and nothing beside it, so `None` here must mean "this
+    # document does not say", never "this row is callable".
+    not_callable_because = row.get("not_callable_because")
     score_source = _field(row, "score_source", "row")
     scores = dict(_field(row, "scores", "row") or {})
     capabilities = tuple(_field(row, "capabilities", "row") or ())
@@ -223,6 +236,7 @@ def _row_routes(row: dict[str, Any]) -> list[Route]:
                 wide_alias=_field(raw, "wide_alias", where),
                 context_tokens=_field(raw, "context_tokens", where),
                 callable_now=callable_now,
+                not_callable_because=not_callable_because,
                 available=_field(raw, "available", where),
                 cost_basis=_field(raw, "cost_basis", where),
                 entitlement=raw.get("entitlement", ""),
@@ -273,9 +287,10 @@ def parse_guidance(document: dict[str, Any]) -> GuidanceAnswer:
 
     Check `schema_version` first. Raise `UnsupportedSchema` on an unknown
     major. Flatten `rows` in order, keeping route order inside each row.
-    Drop a Route when `callable_now` is false, or `available` is false, or
-    `recommendable` is false for any reason except `not_recommended_because
-    == "headroom"`.
+    Drop a Route when `available` is false, or `recommendable` is false for
+    any reason except `not_recommended_because == "headroom"`, or
+    `callable_now` is false for any reason except `not_callable_because ==
+    "headroom"`.
 
     Warning: `recommendable` is the one of the three that does not follow from
     the others. A Route can be served and callable by exact Alias and still
@@ -294,12 +309,19 @@ def parse_guidance(document: dict[str, Any]) -> GuidanceAnswer:
     value this build does not know, still drops the Route: an unstated or
     unrecognised reason is read as a measured refusal, not as a report to trust.
 
-    `callable_now` is a field of the row, not of one Route. Whether the
-    sibling can set it false when every Route in a row is demoted for
-    `"headroom"` is unverified: `demote_at_full` is off on this machine, so
-    the case cannot be produced or tested. This module makes no guess about
-    it and applies no separate rule: a row read `callable_now: false` still
-    drops every Route inside it, headroom or not.
+    `callable_now` is a field of the ROW, not of one Route: it goes false the
+    moment every Route in the row is demoted, so a row held back purely by
+    Readings reads exactly like a row every Route of which was measured and
+    refused. Guidance answers that with `not_callable_because`, on the same
+    value set as `not_recommended_because`. The rule at the row level is the
+    same conservative rule as at the Route level: `"headroom"` means every
+    Route here is demoted only by a Reading, and each one is still `available`
+    and not `exhausted`, so the row is exempted from the `callable_now` gate.
+    `null`, `"health"`, `"exhausted"` and any value this build does not know
+    still drop every Route in the row: an unstated or unrecognised reason is
+    not evidence of a report. Exempting a row from the `callable_now` gate does
+    not exempt its Routes from the per-Route `recommendable` rule above; a
+    mixed row keeps only the Routes that rule also keeps.
     """
     schema_version = document["schema_version"]
     major = _major(schema_version)
@@ -321,8 +343,10 @@ def parse_guidance(document: dict[str, Any]) -> GuidanceAnswer:
                 not route.recommendable
                 and route.not_recommended_because == "headroom"
             )
+            row_exempt_for_headroom = route.not_callable_because == "headroom"
+            row_gate_drops = not route.callable_now and not row_exempt_for_headroom
             if (
-                not route.callable_now
+                row_gate_drops
                 or not route.available
                 or (not route.recommendable and not demoted_only_for_headroom)
             ):
@@ -335,6 +359,7 @@ def parse_guidance(document: dict[str, Any]) -> GuidanceAnswer:
                         "cost_basis": route.cost_basis,
                         "reason": route.reason,
                         "not_recommended_because": route.not_recommended_because,
+                        "not_callable_because": route.not_callable_because,
                         "refills_at": route.refills_at,
                         "callable_now": route.callable_now,
                         "available": route.available,

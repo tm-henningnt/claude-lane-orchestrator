@@ -518,6 +518,14 @@ def dry_run(
     Reading and for the Allowance's own state; this tool fetches neither one.
     Pacing a plan against that state belongs to the caller. See ADR 0006 and
     ADR 0009.
+
+    `guidance_warnings` carries every warning Guidance stated on this axis, in
+    the order Guidance stated them, on both the success path and the
+    `no_route` path. Guidance uses this to report a stale source, among other
+    things: a Route can be current while the figure behind it is hours old, and
+    a dry run that dropped this list before would surface neither fact. It is
+    always a list, empty or not, never an absent key, and empty on a direct
+    Profile because Guidance never scores one.
     """
     document: dict[str, Any] = {
         "status": "dry_run",
@@ -543,6 +551,9 @@ def dry_run(
     }
     try:
         if options.models is not None:
+            # `answer` is `None` on a direct Profile: there is no Guidance
+            # document to read a warning from, because Guidance cannot score a
+            # direct Profile at all. See ADR 0007.
             answer = (
                 None
                 if profile.is_direct
@@ -565,14 +576,26 @@ def dry_run(
                     "See ADR 0007.",
                     filter_name="direct_profile_needs_a_model",
                 )
-            candidates = selection.select_for_role(
-                host, role, allowance=options.allowance
+            # Fetch Guidance here, rather than through `select_for_role`, so
+            # this function keeps the answer and can read its `warnings`. A
+            # second, separate fetch would call Guidance twice for no reason.
+            answer = guidance.fetch_guidance(host, role.axis, prefer=role.prefer)
+            candidates = selection.select_candidates(
+                answer, role, host=host, allowance=options.allowance
             )
             document["mode"] = "role"
     except selection.NoRoute as exc:
         document["status"] = "no_route"
         document["no_route"] = exc.as_dict()
+        # Same key, same shape, as the success path below: a caller reads
+        # `guidance_warnings` one way whether the Dispatch resolved a Route or
+        # refused. Empty on a direct Profile: Guidance never answered.
+        document["guidance_warnings"] = list(exc.warnings)
         return document
+
+    # Empty on a direct Profile: `answer` is `None` there, because Guidance
+    # cannot score a direct Profile. See ADR 0007.
+    document["guidance_warnings"] = list(answer.warnings) if answer else []
 
     document["resolved"] = selection.describe_candidate(candidates[0])
     document["routes_available"] = len(candidates)

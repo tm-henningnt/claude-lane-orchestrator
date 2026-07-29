@@ -429,6 +429,56 @@ def test_a_dry_run_states_how_much_of_the_failover_order_it_hid(
     assert hidden > 0, "the fixture must offer more Routes than the cap shows"
 
 
+def test_a_successful_dry_run_reports_every_guidance_warning_in_order(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A stale Reading warns through `warnings`; a successful dry run must not
+    drop it. Verified live 2026-07-29: six such warnings were live, one per
+    mapped Allowance, while a successful dry run surfaced none of them.
+    """
+    host, args, _work = wired
+    document = fixture_json("guidance-coding.json")
+    document["warnings"] = [
+        "allowance provider:seat-one headroom is 5.0 hours old, past four"
+        " refresh intervals",
+        "allowance provider:seat-two headroom is 5.0 hours old, past four"
+        " refresh intervals",
+    ]
+    # `FakeHost` matches the first response registered for a pattern, and
+    # `wired` already registered one for "guidance". Put this one first.
+    host.on_ok("guidance", json.dumps(document))
+    host.responses.insert(0, host.responses.pop())
+    args = _args(
+        args.cwd.parent, config_dir, Path(args.brief), role="bulk", dry_run=True
+    )
+    assert dispatch.run_dispatch(args, host, _role(config_dir, "bulk")) == 0
+    result = json.loads(capsys.readouterr().out)
+
+    assert result["status"] == "dry_run"
+    assert result["guidance_warnings"] == document["warnings"]
+
+
+def test_a_successful_dry_run_reports_an_empty_list_when_guidance_states_none(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """`guidance_warnings` is always present, so absence reads as `[]`, not a
+    missing key a caller cannot tell from "this build does not report them".
+    """
+    host, args, _work = wired
+    args = _args(
+        args.cwd.parent, config_dir, Path(args.brief), role="bulk", dry_run=True
+    )
+    assert dispatch.run_dispatch(args, host, _role(config_dir, "bulk")) == 0
+    result = json.loads(capsys.readouterr().out)
+
+    assert result["status"] == "dry_run"
+    assert result["guidance_warnings"] == []
+
+
 def test_a_dry_run_reports_no_route_instead_of_raising(
     wired: tuple[FakeHost, argparse.Namespace, Path],
     config_dir: Path,
