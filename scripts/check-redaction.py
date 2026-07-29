@@ -86,6 +86,25 @@ REDACTED_MARKERS = ("<", "provider-", "model-")
 
 ALIAS_PATTERN = re.compile(r"claude-[a-z0-9]+(?:-[a-z0-9.]+){2,}", re.I)
 
+# The four names the harness accepts. AGENTS.md permits a bare one where the
+# harness itself is the subject. It permits no model id built from one.
+HARNESS_TIERS = ("opus", "sonnet", "haiku", "fable")
+
+# A model id is a harness tier name plus a version, such as `claude-<tier>-<n>`.
+#
+# The Alias pattern above cannot catch one. It needs two suffix groups, and a
+# model id has one, so `claude-<tier>-<n>` passed. Two real model ids reached a
+# staged file that way, while a three-part version was refused. The rule was
+# inconsistent rather than lenient.
+#
+# Widening the Alias pattern to one suffix group is not the fix. This project is
+# named `claude-lane-orchestrator`, which also holds one suffix group, and four
+# committed files name it. So anchor on the four tier names instead.
+MODEL_ID_PATTERN = re.compile(
+    r"claude-(?:" + "|".join(HARNESS_TIERS) + r")-\d[a-z0-9.-]*",
+    re.I,
+)
+
 # A seat label names a subscription tier, not a model. The Alias pattern above
 # needs two suffix groups, so a seat label with one suffix group passes it. A
 # label of the shape `claude-max-5x` has one suffix group and is the gap this
@@ -167,6 +186,7 @@ def findings_in(path: str, body: str) -> list[str]:
     for number, line in enumerate(body.splitlines(), start=1):
         for pattern, label in (
             (ALIAS_PATTERN, "a real Alias"),
+            (MODEL_ID_PATTERN, "a model id"),
             (PROVIDER_PATTERN, "a provider name"),
             (SEAT_PATTERN, "a seat label"),
             (PRICE_PATTERN, "a price"),
@@ -174,9 +194,11 @@ def findings_in(path: str, body: str) -> list[str]:
             match = pattern.search(line)
             if match is None:
                 continue
-            if pattern in (ALIAS_PATTERN, SEAT_PATTERN) and _is_redacted(
-                match.group(0)
-            ):
+            if pattern in (
+                ALIAS_PATTERN,
+                MODEL_ID_PATTERN,
+                SEAT_PATTERN,
+            ) and _is_redacted(match.group(0)):
                 continue
             found.append(
                 f"{path}:{number} holds {label}: {match.group(0)!r}\n"

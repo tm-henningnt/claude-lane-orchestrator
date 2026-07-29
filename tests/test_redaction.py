@@ -85,6 +85,53 @@ def test_accepts_harness_tier_names_where_harness_is_the_subject(
     assert findings == []
 
 
+@pytest.mark.parametrize(
+    "model_id",
+    [
+        "claude-opus-5",
+        "claude-fable-5",
+        "claude-sonnet-5",
+        "claude-opus-4.8",
+        "claude-opus-5[1m]",
+    ],
+)
+def test_refuses_a_model_id_built_from_a_harness_tier_name(
+    model_id: str,
+) -> None:
+    """The Alias pattern needs two suffix groups. A model id holds one, so
+    `claude-opus-5` and `claude-fable-5` both reached a staged file while
+    `claude-haiku-4-5` was refused. The rule was inconsistent, not lenient."""
+    findings = check_redaction.findings_in(
+        "notes.md", f"We dispatched to {model_id} for the review.\n"
+    )
+
+    assert len(findings) == 1
+    assert model_id.split("[")[0] in findings[0]
+
+
+def test_accepts_this_project_name() -> None:
+    """Regression: widening the Alias pattern to one suffix group would refuse
+    `claude-lane-orchestrator`, which four committed files name. The model-id
+    pattern anchors on the four tier names instead, so the project name
+    passes."""
+    findings = check_redaction.findings_in(
+        "notes.md", "This is the claude-lane-orchestrator repository.\n"
+    )
+
+    assert findings == []
+
+
+@pytest.mark.parametrize(
+    "placeholder", ["claude-<tier>-<n>", "claude-opus-<n>", "claude-<model>"]
+)
+def test_accepts_a_redacted_model_id(placeholder: str) -> None:
+    findings = check_redaction.findings_in(
+        "notes.md", f"Write the shape instead, such as {placeholder}.\n"
+    )
+
+    assert findings == []
+
+
 def test_line_number_and_shape_match_existing_findings() -> None:
     body = "line one is clean\nthe seat is claude-max-20x here\n"
 
