@@ -43,7 +43,14 @@ def build_parser() -> argparse.ArgumentParser:
     dispatch = sub.add_parser("dispatch", help="launch a Lane")
     dispatch.add_argument("--role", required=True)
     dispatch.add_argument(
-        "--brief", required=True, type=str, help="path to the Briefing, or - for stdin"
+        "--brief",
+        required=False,
+        default=None,
+        type=str,
+        help=(
+            "path to the Briefing, or - for stdin. Required unless --dry-run "
+            "is given: a dry run reads no Briefing, so it needs none"
+        ),
     )
     dispatch.add_argument("--cwd", type=Path, default=Path("."))
     dispatch.add_argument("--accept", help="a command lane re-runs itself")
@@ -145,6 +152,10 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="seconds to allow one Attempt; omit to wait without a limit",
     )
+    # Stash the subparser on the Namespace, so `_run` can raise a
+    # dispatch-scoped error for a rule argparse cannot state on its own: a
+    # Briefing is required, but only when the Dispatch is not a dry run.
+    dispatch.set_defaults(_dispatch_parser=dispatch)
 
     status = sub.add_parser("status", help="report a Run in progress")
     status.add_argument("run_id")
@@ -253,6 +264,17 @@ def _run(
         return EXIT_OK
 
     if args.command == "dispatch":
+        # A dry run answers which Route would serve. It never reads the
+        # Briefing, so it needs no file for it. Every other Dispatch writes a
+        # Run from the Briefing's text, so the argument is required there.
+        # argparse cannot state a rule conditioned on another flag, so this
+        # checks it by hand and raises the same kind of error argparse gives
+        # for a missing required argument.
+        if not args.dry_run and not args.brief:
+            args._dispatch_parser.error(
+                "the following arguments are required: --brief"
+            )
+
         # Resolve the Role before anything else loads. A Role is declared,
         # never guessed, so a typo must fail here and cost nothing.
         role = config.resolve_role(config.load_roles(args.roles), args.role)

@@ -64,11 +64,23 @@ def _render_json(document: object) -> str:
 
 
 def _format_text(document: object) -> str:
+    """Recognise a document shape and render it. Fall back to JSON.
+
+    A shape this function does not recognise must never reach
+    `_format_run_text`: that renderer demands fields a Run document holds
+    and no other document does, and a missing field raises. So the
+    fallback for an unrecognised shape is JSON, not the Run renderer.
+    """
     if isinstance(document, dict) and "runs" in document:
         return _format_list_text(document)
-    if isinstance(document, dict):
+    if isinstance(document, dict) and "run_id" in document:
         return _format_run_text(document)
-    return str(document)
+    if isinstance(document, dict) and document.get("status") in (
+        "dry_run",
+        "no_route",
+    ):
+        return _format_dry_run_text(document)
+    return _render_json(document)
 
 
 def _format_run_text(document: dict[str, Any]) -> str:
@@ -112,6 +124,105 @@ def _format_list_text(document: dict[str, Any]) -> str:
         lines.append(f"skipped: {note}")
     if not lines:
         lines.append("no Runs recorded")
+    return "\n".join(lines)
+
+
+def _format_age(age_seconds: object) -> str:
+    """Render the age of a Reading. Never hide it behind the figure."""
+    if age_seconds is None:
+        return "unknown"
+    if isinstance(age_seconds, (int, float)):
+        return f"{age_seconds:.0f}s"
+    return str(age_seconds)
+
+
+def _format_reading(headroom: object, tier: object) -> str:
+    """Render a Reading the three ways the ticket names.
+
+    An absent Reading renders as the word `unknown`. It never renders as
+    `0%`: absence means unmeasured, not free capacity. A present Reading
+    with no scale label says so, because that is the common case, not the
+    edge case. This function invents no threshold and no warning; it
+    states the figure Guidance sent and nothing else.
+    """
+    if not isinstance(headroom, dict):
+        return "reading: unknown"
+    used_percent = headroom.get("used_percent")
+    age = _format_age(headroom.get("age_seconds"))
+    figure = "unknown" if used_percent is None else f"{used_percent}%"
+    if tier is not None:
+        return f"reading: {figure} (scale: {tier}, age: {age})"
+    return f"reading: {figure} (scale not stated, age: {age})"
+
+
+def _format_brief_candidate(candidate: dict[str, Any]) -> str:
+    return (
+        f"  failover: alias={candidate.get('alias')} "
+        f"allowance={candidate.get('allowance')} "
+        f"cost_basis={candidate.get('cost_basis')} "
+        f"{_format_reading(candidate.get('headroom'), candidate.get('tier'))}"
+    )
+
+
+def _format_allowance_rollup(entry: dict[str, Any]) -> str:
+    seen = entry.get("headroom_used_percent_seen") or []
+    seen_text = ", ".join(f"{value}%" for value in seen) if seen else "none seen"
+    return (
+        f"  allowance {entry.get('allowance')}"
+        f" (source={entry.get('allowance_source')}):"
+        f" routes={entry.get('routes')}"
+        f" cost_bases={','.join(entry.get('cost_bases', []))}"
+        f" headroom_seen=[{seen_text}]"
+        f" routes_without_headroom={entry.get('routes_without_headroom')}"
+        f" headroom_oldest_age={_format_age(entry.get('headroom_oldest_age_seconds'))}"
+    )
+
+
+def _format_no_route(no_route: dict[str, Any]) -> list[str]:
+    lines = [f"no route: {no_route.get('detail', 'no detail given')}"]
+    withdrawn = no_route.get("withdrawn") or []
+    if withdrawn:
+        lines.append(f"withdrawn: {len(withdrawn)}")
+    refill = no_route.get("earliest_refill_at")
+    if refill is not None:
+        lines.append(f"earliest_refill_at: {refill}")
+    return lines
+
+
+def _format_dry_run_text(document: dict[str, Any]) -> str:
+    """Render a dry run, or the no-route document a dry run returns instead.
+
+    Read every Reading defensively: it is an opaque mapping and Selection
+    does not guarantee any key inside it. Invent no threshold, no colour
+    and no warning; state what Selection resolved and nothing else.
+    """
+    lines = [
+        f"dry run: role={document.get('role')} profile={document.get('profile')}"
+        f" mode={document.get('mode', 'unknown')}"
+    ]
+    if document.get("status") == "no_route" or "resolved" not in document:
+        no_route = document.get("no_route") or {}
+        lines.extend(_format_no_route(no_route))
+        return "\n".join(lines)
+
+    resolved = document["resolved"]
+    lines.append(
+        f"resolved: alias={resolved.get('alias')} "
+        f"allowance={resolved.get('allowance')} "
+        f"cost_basis={resolved.get('cost_basis')}"
+    )
+    lines.append(f"  {_format_reading(resolved.get('headroom'), resolved.get('tier'))}")
+    lines.append(f"routes_available: {document.get('routes_available')}")
+
+    for entry in document.get("allowances", []):
+        lines.append(_format_allowance_rollup(entry))
+
+    for candidate in document.get("failover", []):
+        lines.append(_format_brief_candidate(candidate))
+    hidden = document.get("failover_not_shown")
+    if hidden:
+        lines.append(f"failover_not_shown: {hidden}")
+
     return "\n".join(lines)
 
 
