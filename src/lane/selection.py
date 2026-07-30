@@ -141,6 +141,13 @@ def describe_candidate(candidate: Candidate) -> dict[str, object]:
     `tier` is the scale label beside it, and is absent on most Routes that do
     carry a Reading.
 
+    `scale_note` and `draw_note` are copied unchanged too, both prose, both
+    usually `None`. `scale_note` says how big the Allowance is, where the
+    vendor sells no level for `tier` to name. `draw_note` says how fast this
+    Offering empties the Allowance, which is the field that tells two
+    Offerings on one pool apart when every rate field reads `null`. Print
+    both verbatim; rank nothing by either.
+
     `recommendable` and `not_recommended_because` are copied unchanged too.
     Most Candidates carry `recommendable: true` and no reason. A Candidate
     carrying `recommendable: false` survived `parse_guidance` only because its
@@ -162,6 +169,8 @@ def describe_candidate(candidate: Candidate) -> dict[str, object]:
         "cost_basis": route.cost_basis,
         "headroom": route.headroom,
         "tier": route.tier,
+        "scale_note": route.scale_note,
+        "draw_note": route.draw_note,
         "recommendable": route.recommendable,
         "not_recommended_because": route.not_recommended_because,
         "not_callable_because": route.not_callable_because,
@@ -764,6 +773,9 @@ def _route_from_declared(declared: DeclaredModel, profile: Profile) -> Route:
         # A direct Profile is one credential, so the Profile name is a true
         # allowance key rather than the `provider_id` fallback.
         allowance_is_profile=True,
+        # A declared model has no Guidance row, so nothing states either note.
+        scale_note=None,
+        draw_note=None,
     )
 
 

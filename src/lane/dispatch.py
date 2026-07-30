@@ -63,10 +63,27 @@ DRY_RUN_FAILOVER_CAP = 8
 HEADROOM_ADVISORY = (
     "Read a headroom figure by four rules. Absence means unknown; it is never"
     " free capacity. A share is scale-free: read the scale label in the `tier`"
-    " field beside it, because the label is often absent. A figure lags the"
-    " truth: it never"
-    " reserves capacity for you. A Route's figure binds that Route alone, and"
-    " never its Allowance."
+    " or `scale_note` field beside it, because the label is often absent. A"
+    " figure lags the truth: it never reserves capacity for you. A Route's"
+    " figure binds that Route alone, and never its Allowance."
+)
+
+# Beside `HEADROOM_ADVISORY`: the rules for `tier`, `scale_note` and
+# `draw_note`. These three answer three different questions, and a caller
+# that reads only JSON needs the distinction stated once rather than learned
+# by trial. This is a separate advisory, not an extension of the one above,
+# because the Reading and these three fields are different concepts.
+NOTES_ADVISORY = (
+    "Three fields answer three different questions. `tier` names which"
+    " subscription level an Allowance bills under. `scale_note` says how big"
+    " an Allowance is, where the vendor sells no level. `draw_note` says how"
+    " fast one Offering empties an Allowance, which is the field that tells"
+    " Offerings on one pool apart. All three are prose: print them verbatim,"
+    " rank nothing by them, and parse nothing out of them. `null` means the"
+    " operator stated none, never that the terms are ordinary. Policy requires"
+    " a note to state a time in UTC, so never localise one: one vendor stated a"
+    " window in its own timezone, where the same hours read as the middle of the"
+    " night."
 )
 
 
@@ -548,6 +565,7 @@ def dry_run(
         ),
         "allowance_state_from": "litellm-maintainer entitlements --json",
         "headroom_advisory": HEADROOM_ADVISORY,
+        "notes_advisory": NOTES_ADVISORY,
     }
     try:
         if options.models is not None:
@@ -616,6 +634,12 @@ def _brief_candidate(candidate: selection.Candidate) -> dict[str, Any]:
     `headroom` and `tier` carry the same shape and the same key names as
     `selection.describe_candidate`. One datum has one shape, so a caller reads
     it with one code path whether it came from `resolved` or from here.
+
+    `draw_note` and `scale_note` are included too, despite this function's
+    whole purpose being to stay compact. A `draw_note` is rare and short:
+    measured live, 1 Route of 79 carries one, at 327 characters. That is the
+    field that distinguishes Routes inside one pool, so dropping it here would
+    hide the one signal a failover reader most needs.
     """
     route = candidate.route
     return {
@@ -627,6 +651,8 @@ def _brief_candidate(candidate: selection.Candidate) -> dict[str, Any]:
         "window": candidate.window,
         "headroom": route.headroom,
         "tier": route.tier,
+        "scale_note": route.scale_note,
+        "draw_note": route.draw_note,
     }
 
 

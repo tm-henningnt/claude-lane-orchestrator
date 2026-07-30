@@ -320,6 +320,61 @@ def test_the_large_capture_carries_no_reading_and_still_parses(
     assert all(route.tier is None for route in answer.routes)
 
 
+# --- draw_note and scale_note: three questions, not one --------------------
+
+
+def test_a_route_reads_draw_note_and_scale_note_verbatim() -> None:
+    """Both notes survive byte for byte, including punctuation and a time."""
+    note = (
+        "Preview: draws 10% of the normal Credits rate. Between 14:00 and"
+        " 00:00 UTC a stacked discount takes a further 80% off, compounding"
+        " to 2% -- 50x the work per Credit."
+    )
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "only-route",
+                        "provider-a",
+                        draw_note=note,
+                        scale_note="Individual/Pro. 12,000 credits per 5 hours.",
+                    )
+                ],
+            )
+        ]
+    )
+    route = parse_guidance(document).routes[0]
+    assert route.draw_note == note
+    assert route.scale_note == "Individual/Pro. 12,000 credits per 5 hours."
+
+
+def test_a_route_stating_neither_note_reads_none_for_both() -> None:
+    document = guidance_document(
+        [guidance_row("model-1", [guidance_route("only-route", "provider-a")])]
+    )
+    route = parse_guidance(document).routes[0]
+    assert route.draw_note is None
+    assert route.scale_note is None
+
+
+def test_an_older_document_without_either_note_still_parses() -> None:
+    """Additive under major 3: absence must never raise, only read as `None`.
+
+    `guidance_route` states neither key unless a test passes it, so this
+    document is already the older shape without either field.
+    """
+    document = guidance_document(
+        [guidance_row("model-1", [guidance_route("only-route", "provider-a")])]
+    )
+    assert "draw_note" not in document["rows"][0]["routes"][0]
+    assert "scale_note" not in document["rows"][0]["routes"][0]
+    route = parse_guidance(document).routes[0]
+    assert route.draw_note is None
+    assert route.scale_note is None
+
+
 def test_the_withdrawal_record_states_the_coarse_category_beside_the_reason() -> None:
     """The category is the read that survives the day the specific reason goes."""
     document = guidance_document(

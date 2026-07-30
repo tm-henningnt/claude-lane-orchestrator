@@ -128,6 +128,24 @@ class Route:
     # common case, not a fault.
     tier: str | None = None
 
+    # How big the Allowance is, in prose, where the vendor sells no level for
+    # `tier` to name. Some vendors sell one fixed price with one quota and no
+    # levels at all, so a caller reading a share would have no scale to read
+    # it against. `None` means the operator stated none, never that the
+    # Allowance has no scale. Print it verbatim; parse nothing out of it.
+    scale_note: str | None = None
+
+    # How fast this Offering empties the Allowance, in prose, beside every
+    # sibling Offering on the same pool. `tier` and `scale_note` say which
+    # Allowance; this says which Offering inside it draws fastest. Every rate
+    # field above can read `null` for a subscription Offering the Feed prices
+    # at nothing, so this is sometimes the only field that tells two Offerings
+    # on one pool apart. `None` means the operator stated none, never that the
+    # draw is ordinary. Print it verbatim; rank nothing by it; never localise
+    # a time inside it, because the operator states one in UTC for that
+    # reason.
+    draw_note: str | None = None
+
     # The coarse withdrawal category, beside the specific `reason` above. The
     # specific reason is strictly better today; the category is what a caller
     # reads the day the sibling withdraws a Route on a full Reading, because
@@ -276,6 +294,8 @@ def _row_routes(row: dict[str, Any]) -> list[Route]:
                 # Read defensively, the same way as the two fields above.
                 headroom=raw.get("headroom"),
                 tier=raw.get("tier"),
+                scale_note=raw.get("scale_note"),
+                draw_note=raw.get("draw_note"),
                 not_recommended_because=raw.get("not_recommended_because"),
             )
         )

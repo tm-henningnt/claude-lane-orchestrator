@@ -287,8 +287,9 @@ entitlements --json` for the window breakdown and an Allowance's own state;
 
 - Absence is unknown, never free. A Route reporting no Reading is unmeasured,
   not untouched.
-- A share is scale-free. Read the scale label beside it. Most measured Routes
-  carry no label, so expect it to be absent.
+- A share is scale-free. Read the scale label beside it, in `tier`, or
+  `scale_note` where the vendor sells no level. Most measured Routes carry
+  neither, so expect both to be absent.
 - A Reading lags and reserves nothing. Another caller can spend from the same
   credential between the reading and your Dispatch.
 - A Route's Reading binds for that Route alone. A Route capped inside a
@@ -296,6 +297,52 @@ entitlements --json` for the window breakdown and an Allowance's own state;
 
 See the sibling's own `model-routing` skill for how a Reading is measured and
 what else Guidance states beside it.
+
+## Three prose fields, and three questions they answer
+
+A Reading says how drawn an Allowance is. It says nothing about how big that
+Allowance is, and nothing about how fast one model empties it. Three fields
+answer three different questions, and conflating them costs real capacity.
+
+| Field | Question |
+| --- | --- |
+| `tier` | Which subscription level the Allowance bills under |
+| `scale_note` | How big the Allowance is, where the vendor sells no level |
+| `draw_note` | How fast one Offering empties it |
+
+`tier` and `scale_note` describe an Allowance. `draw_note` describes one
+Offering, so it sits on a Route and nowhere else.
+
+**`draw_note` chooses between models inside one Allowance.** The other two choose
+between Allowances. Neither says anything about six models in one pool drawing at
+six rates. Measured 2026-07-30: one Route drew 2% of its pool's normal rate
+inside a stated window, fifty times the work per unit, while every rate field on
+it read `null`. The Feed publishes no price for a subscription Offering, so its
+five pool mates were indistinguishable from it.
+
+So read `draw_note` before you send bulk work to a pool. A rate of `null` is not
+evidence that two Routes cost the same.
+
+**All three are prose. Print them verbatim. Rank nothing by them. Parse nothing
+out of them.** Never take a percentage, a multiple or a time out of a note with a
+pattern. The vendor states a multiple, a window and a promotion at once, and one
+number cannot carry that.
+
+**`null` means the operator stated none.** It never means the terms are ordinary,
+and it never means the Offering has no special terms. Most Routes read `null`,
+because most need no note. Measured 2026-07-30: one Route of 79 carried a
+`draw_note`, and two Allowances carried a `scale_note`.
+
+**Never localise a time inside a note.** One vendor stated a discount window as
+"22:00 to 08:00", which is Beijing time. Read locally that names the middle of
+the night. Read correctly it is 14:00 to 00:00 UTC, which is the working
+afternoon and evening in Europe. An unconverted note would schedule bulk work at
+exactly the wrong hours and look right. The sibling's Policy requires UTC in a
+note for that reason, so pass the note through and let the reader see it.
+
+`lane` reports all three and ranks by none of them. A `draw_note` names the
+cheapest Route inside a pool, and choosing it is still the caller's decision. See
+ADR 0009.
 
 ## Requiring a capability
 

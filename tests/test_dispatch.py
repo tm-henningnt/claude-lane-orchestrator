@@ -663,6 +663,58 @@ def test_brief_candidate_carries_headroom_and_tier_like_describe_candidate() -> 
     assert bare_brief["tier"] is None
 
 
+def test_brief_candidate_carries_draw_note_and_scale_note_unchanged() -> None:
+    """A long note survives despite this function staying compact otherwise."""
+    long_note = (
+        "Preview: draws 10% of the normal Credits rate. Between 14:00 and "
+        "00:00 UTC a stacked discount takes a further 80% off, compounding "
+        "to 2% -- 50x the work per Credit. That UTC window is 22:00-08:00 "
+        "Beijing time, so it is the afternoon and evening in Europe, never "
+        "the night. Preview terms; the vendor may end them without notice. "
+        "Padding this out to demonstrate a note beyond 327 characters, so "
+        "the same string can double as the long-note regression fixture "
+        "used elsewhere in this test module without inventing a second one."
+    )
+    assert len(long_note) >= 327
+    routes = [
+        guidance_route(
+            "claude-a",
+            "provider-e",
+            allowance_id="pool:e",
+            draw_note=long_note,
+            scale_note="Individual/Pro. One quota, no levels.",
+        ),
+        guidance_route("claude-b", "provider-e", allowance_id="pool:e"),
+    ]
+    candidates = _candidates_from_routes(routes)
+
+    described = selection.describe_candidate(candidates[0])
+    brief = dispatch._brief_candidate(candidates[0])
+    assert brief["draw_note"] == described["draw_note"] == long_note
+    assert brief["scale_note"] == described["scale_note"]
+
+    bare_brief = dispatch._brief_candidate(candidates[1])
+    assert bare_brief["draw_note"] is None
+    assert bare_brief["scale_note"] is None
+
+
+def test_the_dry_run_document_carries_the_notes_advisory(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """`notes_advisory` rides beside `headroom_advisory`, and names `scale_note`."""
+    host, args, _work = wired
+    args = _args(
+        args.cwd.parent, config_dir, Path(args.brief), role="bulk", dry_run=True
+    )
+    dispatch.run_dispatch(args, host, _role(config_dir, "bulk"))
+    document = json.loads(capsys.readouterr().out)
+
+    assert document["notes_advisory"] == dispatch.NOTES_ADVISORY
+    assert "scale_note" in dispatch.HEADROOM_ADVISORY
+
+
 def test_the_dry_run_document_carries_the_headroom_advisory(
     wired: tuple[FakeHost, argparse.Namespace, Path],
     config_dir: Path,

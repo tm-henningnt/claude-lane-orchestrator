@@ -569,6 +569,24 @@ reading). It states no single figure per Allowance, because a Sub-allowance
 can bind tighter than its parent. For the window breakdown and an Allowance's
 own state, read `litellm-maintainer entitlements --json`.
 
+A dry run also reports every warning Guidance stated, under
+`guidance_warnings`, and an empty list when it stated none. Read it. A stale
+Reading announces itself there, and the figures never say it themselves.
+
+Each Route carries up to three prose fields, and they answer three different
+questions. `tier` names the subscription level an Allowance bills under.
+`scale_note` states how big the Allowance is, where the vendor sells no level.
+`draw_note` states how fast one Offering empties it, so it is the field that
+tells two Routes in one pool apart. Measured 2026-07-30: one Route drew 2% of
+its pool's normal rate inside a stated window, fifty times the work per unit,
+while every rate field on it read `null`.
+
+Print all three verbatim. Rank nothing by them, and parse nothing out of them.
+`null` means the operator stated none, never that the terms are ordinary. Never
+localise a time inside a note: one vendor stated a window in its own timezone,
+where the same hours read as the middle of the night. `lane` reports all three
+and ranks by none of them.
+
 Keep a bulk batch off one allowance, or hold it to two concurrent Lanes:
 
 ```

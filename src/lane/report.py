@@ -164,6 +164,24 @@ def _format_brief_candidate(candidate: dict[str, Any]) -> str:
     )
 
 
+def _format_notes(candidate: dict[str, Any]) -> list[str]:
+    """Render `scale_note` and `draw_note`, each verbatim on its own line.
+
+    Print a note in full: never truncate, wrap with an ellipsis, summarise or
+    reformat one. Omit the line entirely when a note is absent, rather than
+    printing a placeholder. A dry run can list many Routes, and an empty line
+    per absent note on every one of them would bury the report.
+    """
+    lines = []
+    scale_note = candidate.get("scale_note")
+    if scale_note is not None:
+        lines.append(f"  scale_note: {scale_note}")
+    draw_note = candidate.get("draw_note")
+    if draw_note is not None:
+        lines.append(f"  draw_note: {draw_note}")
+    return lines
+
+
 def _format_allowance_rollup(entry: dict[str, Any]) -> str:
     seen = entry.get("headroom_used_percent_seen") or []
     seen_text = ", ".join(f"{value}%" for value in seen) if seen else "none seen"
@@ -212,6 +230,7 @@ def _format_dry_run_text(document: dict[str, Any]) -> str:
         f"cost_basis={resolved.get('cost_basis')}"
     )
     lines.append(f"  {_format_reading(resolved.get('headroom'), resolved.get('tier'))}")
+    lines.extend(_format_notes(resolved))
     lines.append(f"routes_available: {document.get('routes_available')}")
 
     for entry in document.get("allowances", []):
@@ -219,6 +238,7 @@ def _format_dry_run_text(document: dict[str, Any]) -> str:
 
     for candidate in document.get("failover", []):
         lines.append(_format_brief_candidate(candidate))
+        lines.extend(_format_notes(candidate))
     hidden = document.get("failover_not_shown")
     if hidden:
         lines.append(f"failover_not_shown: {hidden}")

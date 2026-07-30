@@ -179,3 +179,60 @@ def test_json_format_is_unchanged_by_this_ticket() -> None:
     document = _dry_run_document()
     text = render(document, "json")
     assert json.loads(text) == document
+
+
+# --- draw_note and scale_note: verbatim, never truncated, never a placeholder
+
+
+_LONG_DRAW_NOTE = (
+    "Preview: draws 10% of the normal Credits rate. Between 14:00 and "
+    "00:00 UTC a stacked discount takes a further 80% off, compounding "
+    "to 2% -- 50x the work per Credit. That UTC window is 22:00-08:00 "
+    "Beijing time, so it is the afternoon and evening in Europe, never "
+    "the night. Preview terms; the vendor may end them without notice. "
+    "Padding this out to demonstrate a note beyond 327 characters, so "
+    "the same string can double as the long-note regression fixture "
+    "used elsewhere in this test module without inventing a second one."
+)
+assert len(_LONG_DRAW_NOTE) >= 327
+
+
+def test_the_text_renderer_prints_a_note_verbatim_never_truncated() -> None:
+    document = _dry_run_document()
+    document["resolved"]["draw_note"] = _LONG_DRAW_NOTE
+    text = render(document, "text")
+    assert _LONG_DRAW_NOTE in text
+
+
+def test_a_long_note_past_327_characters_survives_the_renderer_unchanged() -> None:
+    """Pins the renderer against a later change that wraps or shortens a note."""
+    document = _dry_run_document()
+    document["resolved"]["draw_note"] = _LONG_DRAW_NOTE
+    text = render(document, "text")
+    line = [line for line in text.splitlines() if "draw_note:" in line][0]
+    assert line == f"  draw_note: {_LONG_DRAW_NOTE}"
+
+
+def test_the_text_renderer_prints_scale_note_verbatim_on_its_own_line() -> None:
+    document = _dry_run_document()
+    document["resolved"]["scale_note"] = "Individual/Pro. One quota, no levels."
+    text = render(document, "text")
+    assert "  scale_note: Individual/Pro. One quota, no levels." in text.splitlines()
+
+
+def test_the_text_renderer_prints_no_placeholder_line_for_an_absent_note() -> None:
+    """Absence must omit the line, not print an empty or `None` placeholder."""
+    document = _dry_run_document()
+    document["resolved"]["draw_note"] = None
+    document["resolved"]["scale_note"] = None
+    text = render(document, "text")
+    assert "draw_note" not in text
+    assert "scale_note" not in text
+
+
+def test_a_failover_candidates_draw_note_renders_verbatim() -> None:
+    document = _dry_run_document()
+    document["failover"][0]["draw_note"] = _LONG_DRAW_NOTE
+    document["failover"][0]["scale_note"] = None
+    text = render(document, "text")
+    assert _LONG_DRAW_NOTE in text

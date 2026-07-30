@@ -805,6 +805,50 @@ def test_describe_candidate_carries_headroom_and_tier_unchanged() -> None:
     assert described["tier"] == "<seat-tier>"
 
 
+def test_describe_candidate_carries_draw_note_and_scale_note_unchanged() -> None:
+    """Both notes survive verbatim, the same as `headroom` and `tier`."""
+    answer = parse_guidance(
+        guidance_document(
+            [
+                guidance_row(
+                    "model-1",
+                    [
+                        guidance_route(
+                            "a-route",
+                            "provider-a",
+                            draw_note="Preview: draws 10% of the normal rate.",
+                            scale_note="Individual/Pro. One quota, no levels.",
+                        )
+                    ],
+                )
+            ]
+        )
+    )
+    described = describe_candidate(build_candidate(answer.routes[0], PLAIN))
+    assert described["draw_note"] == "Preview: draws 10% of the normal rate."
+    assert described["scale_note"] == "Individual/Pro. One quota, no levels."
+
+
+def test_describe_candidate_reports_absence_of_either_note() -> None:
+    route = _route()
+    described = describe_candidate(build_candidate(route, PLAIN))
+    assert described["draw_note"] is None
+    assert described["scale_note"] is None
+
+
+def test_route_from_declared_states_both_notes_as_none() -> None:
+    """A declared model has no Guidance row, so it states no note at all."""
+    from lane.selection import _route_from_declared
+
+    declared = DeclaredModel(id="direct-model", context_tokens=100_000, cost_basis="flat_rate")
+    profile = Profile(
+        name="direct-profile", path=Path("/dev/null"), kind="direct", models=(declared,)
+    )
+    route = _route_from_declared(declared, profile)
+    assert route.draw_note is None
+    assert route.scale_note is None
+
+
 def test_describe_candidate_reports_absence_when_the_route_has_no_reading() -> None:
     route = _route()
     described = describe_candidate(build_candidate(route, PLAIN))
