@@ -359,14 +359,29 @@ def parse_guidance(document: dict[str, Any]) -> GuidanceAnswer:
     for row in _field(document, "rows", "document"):
         for route in _row_routes(row):
             stated += 1
+            # A Route's own reason decides it. The row's reason decides nothing.
+            #
+            # The sibling guarantees `callable_now` is false exactly when every
+            # Route in the row carries a non-null `not_recommended_because`. So
+            # the per-Route test below already covers every Route in an
+            # uncallable row, and a row-level test would only be able to
+            # over-reach. It did: a row states its MEASURED cause, because a
+            # fact outranks a report, and such a row can still hold one Route
+            # that no measurement touched. Gating on the row dropped that Route
+            # too, which refused a Dispatch on a Reading. See ADR 0009.
             demoted_only_for_headroom = (
                 not route.recommendable
                 and route.not_recommended_because == "headroom"
             )
-            row_exempt_for_headroom = route.not_callable_because == "headroom"
-            row_gate_drops = not route.callable_now and not row_exempt_for_headroom
+            # The guarantee above makes this unreachable, so it is a guard and
+            # not a rule. A Route in an uncallable row that states no reason
+            # would contradict the guarantee. Drop it, because a reason with no
+            # name is not evidence that nothing was measured.
+            uncallable_and_silent = (
+                not route.callable_now and route.not_recommended_because is None
+            )
             if (
-                row_gate_drops
+                uncallable_and_silent
                 or not route.available
                 or (not route.recommendable and not demoted_only_for_headroom)
             ):

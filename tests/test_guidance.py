@@ -574,151 +574,31 @@ def test_a_demoted_route_that_is_also_unavailable_is_still_dropped() -> None:
     }
 
 
-def test_a_demoted_route_in_an_uncallable_row_is_still_dropped() -> None:
-    """The headroom exemption covers `recommendable` alone, never `callable_now`."""
-    document = guidance_document(
-        [
-            guidance_row(
-                "model-1",
-                [
-                    guidance_route(
-                        "uncallable-demoted-route",
-                        "provider-a",
-                        recommendable=False,
-                        not_recommended_because="headroom",
-                    )
-                ],
-                callable_now=False,
-            )
-        ]
-    )
-    answer = parse_guidance(document)
-    assert answer.routes == ()
-    assert {entry["alias"] for entry in answer.withdrawn} == {
-        "uncallable-demoted-route"
-    }
+# --- a Route's own reason decides it; the row's reason decides nothing -----
+#
+# The sibling guarantees that `callable_now` is false exactly when every Route in
+# the row carries a non-null `not_recommended_because`. It confirmed that on
+# 2026-07-30 and wrote it into its schema reference, so it is a stated guarantee
+# and not an inference from two properties.
+#
+# Every document below satisfies the guarantee, except the one that names itself
+# a guard against a violation of it.
 
 
-# --- the row gate: `not_callable_because`, not `callable_now` alone -------
+def test_a_measured_row_still_keeps_a_route_no_measurement_touched() -> None:
+    """The case that made `lane` refuse a Dispatch on a Reading.
 
+    A row that is not callable states its MEASURED cause, because a fact
+    outranks a report at the row level. Such a row can still hold one Route that
+    no measurement touched: `available` is true, `exhausted` is false, and its
+    own reason reads `"headroom"`.
 
-def test_a_row_exempted_for_headroom_keeps_its_routes() -> None:
-    """Every Route in the row is demoted only by a Reading; keep the row."""
-    document = guidance_document(
-        [
-            guidance_row(
-                "model-1",
-                [guidance_route("headroom-row-route", "provider-a")],
-                callable_now=False,
-            )
-        ]
-    )
-    document["rows"][0]["not_callable_because"] = "headroom"
-    answer = parse_guidance(document)
-    assert [route.alias for route in answer.routes] == ["headroom-row-route"]
-    assert answer.withdrawn == ()
+    Gating on the row dropped that Route with the rest of the row. Reading each
+    Route's own reason keeps it.
 
-
-def test_a_row_marked_exhausted_still_drops_every_route() -> None:
-    document = guidance_document(
-        [
-            guidance_row(
-                "model-1",
-                [guidance_route("exhausted-row-route", "provider-a")],
-                callable_now=False,
-            )
-        ]
-    )
-    document["rows"][0]["not_callable_because"] = "exhausted"
-    answer = parse_guidance(document)
-    assert answer.routes == ()
-    assert {entry["alias"] for entry in answer.withdrawn} == {"exhausted-row-route"}
-
-
-def test_a_row_marked_unhealthy_still_drops_every_route() -> None:
-    document = guidance_document(
-        [
-            guidance_row(
-                "model-1",
-                [guidance_route("unhealthy-row-route", "provider-a")],
-                callable_now=False,
-            )
-        ]
-    )
-    document["rows"][0]["not_callable_because"] = "health"
-    answer = parse_guidance(document)
-    assert answer.routes == ()
-    assert {entry["alias"] for entry in answer.withdrawn} == {"unhealthy-row-route"}
-
-
-def test_a_row_stating_no_reason_still_drops_every_route() -> None:
-    """The conservative case at the row level: no reason stated means drop."""
-    document = guidance_document(
-        [
-            guidance_row(
-                "model-1",
-                [guidance_route("unexplained-row-route", "provider-a")],
-                callable_now=False,
-            )
-        ]
-    )
-    answer = parse_guidance(document)
-    assert answer.routes == ()
-    assert {entry["alias"] for entry in answer.withdrawn} == {
-        "unexplained-row-route"
-    }
-
-
-def test_a_row_with_an_unknown_reason_still_drops_every_route() -> None:
-    """A future row-level reason this build does not know must not become kept."""
-    document = guidance_document(
-        [
-            guidance_row(
-                "model-1",
-                [guidance_route("future-reason-row-route", "provider-a")],
-                callable_now=False,
-            )
-        ]
-    )
-    document["rows"][0]["not_callable_because"] = "something_new"
-    answer = parse_guidance(document)
-    assert answer.routes == ()
-    assert {entry["alias"] for entry in answer.withdrawn} == {
-        "future-reason-row-route"
-    }
-
-
-def test_a_headroom_exempted_row_still_drops_a_route_that_is_unavailable() -> None:
-    """The row exemption covers `callable_now` alone, never `available`."""
-    document = guidance_document(
-        [
-            guidance_row(
-                "model-1",
-                [
-                    guidance_route(
-                        "unavailable-route-in-headroom-row",
-                        "provider-a",
-                        available=False,
-                    )
-                ],
-                callable_now=False,
-            )
-        ]
-    )
-    document["rows"][0]["not_callable_because"] = "headroom"
-    answer = parse_guidance(document)
-    assert answer.routes == ()
-    assert {entry["alias"] for entry in answer.withdrawn} == {
-        "unavailable-route-in-headroom-row"
-    }
-
-
-def test_a_headroom_exempted_row_still_applies_the_per_route_rule() -> None:
-    """The row rule and the per-Route rule compose: a mixed row keeps only one.
-
-    One Route is demoted only by a Reading and is kept. The other is demoted
-    by a measured exhaustion and is dropped, even though the row itself is
-    exempted.
+    The sibling confirmed on 2026-07-30 that this shape occurs, that it is not
+    contrived, and that reading each Route's own reason is what it intends. See
+    the third amendment to ADR 0009.
     """
     document = guidance_document(
         [
@@ -726,13 +606,13 @@ def test_a_headroom_exempted_row_still_applies_the_per_route_rule() -> None:
                 "model-1",
                 [
                     guidance_route(
-                        "kept-headroom-route",
+                        "merely-demoted-route",
                         "provider-a",
                         recommendable=False,
                         not_recommended_because="headroom",
                     ),
                     guidance_route(
-                        "dropped-exhausted-route",
+                        "measured-route",
                         "provider-b",
                         recommendable=False,
                         exhausted=True,
@@ -743,11 +623,202 @@ def test_a_headroom_exempted_row_still_applies_the_per_route_rule() -> None:
             )
         ]
     )
-    document["rows"][0]["not_callable_because"] = "headroom"
+    document["rows"][0]["not_callable_because"] = "exhausted"
+
     answer = parse_guidance(document)
-    assert [route.alias for route in answer.routes] == ["kept-headroom-route"]
+
+    assert [route.alias for route in answer.routes] == ["merely-demoted-route"]
+    assert {entry["alias"] for entry in answer.withdrawn} == {"measured-route"}
+
+
+def test_the_row_reason_alone_never_keeps_or_drops_a_route() -> None:
+    """One Route, four row reasons, one outcome. The row's reason decides nothing.
+
+    This is the rule stated as a test. A row reason that changed the outcome
+    would mean `lane` reads the row rather than the Route, which is the defect
+    the third amendment to ADR 0009 records.
+    """
+    for row_reason in ("headroom", "exhausted", "health", "something_new"):
+        document = guidance_document(
+            [
+                guidance_row(
+                    "model-1",
+                    [
+                        guidance_route(
+                            "demoted-route",
+                            "provider-a",
+                            recommendable=False,
+                            not_recommended_because="headroom",
+                        )
+                    ],
+                    callable_now=False,
+                )
+            ]
+        )
+        document["rows"][0]["not_callable_because"] = row_reason
+
+        answer = parse_guidance(document)
+
+        assert [route.alias for route in answer.routes] == ["demoted-route"], (
+            f"a row reason of {row_reason!r} changed the outcome; only the"
+            " Route's own reason may decide"
+        )
+
+
+def test_an_uncallable_row_of_demoted_routes_keeps_every_route() -> None:
+    """Nothing was measured anywhere in the row, so nothing is dropped."""
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "demoted-a",
+                        "provider-a",
+                        recommendable=False,
+                        not_recommended_because="headroom",
+                    ),
+                    guidance_route(
+                        "demoted-b",
+                        "provider-b",
+                        recommendable=False,
+                        not_recommended_because="headroom",
+                    ),
+                ],
+                callable_now=False,
+            )
+        ]
+    )
+    document["rows"][0]["not_callable_because"] = "headroom"
+
+    answer = parse_guidance(document)
+
+    assert [route.alias for route in answer.routes] == ["demoted-a", "demoted-b"]
+    assert answer.withdrawn == ()
+
+
+def test_an_uncallable_row_of_exhausted_routes_drops_every_route() -> None:
+    """Every Route names a measured refusal, so keeping one burns an Attempt."""
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "exhausted-a",
+                        "provider-a",
+                        recommendable=False,
+                        exhausted=True,
+                        not_recommended_because="exhausted",
+                    ),
+                    guidance_route(
+                        "exhausted-b",
+                        "provider-b",
+                        recommendable=False,
+                        exhausted=True,
+                        not_recommended_because="exhausted",
+                    ),
+                ],
+                callable_now=False,
+            )
+        ]
+    )
+    document["rows"][0]["not_callable_because"] = "exhausted"
+
+    answer = parse_guidance(document)
+
+    assert answer.routes == ()
     assert {entry["alias"] for entry in answer.withdrawn} == {
-        "dropped-exhausted-route"
+        "exhausted-a",
+        "exhausted-b",
+    }
+
+
+def test_an_uncallable_row_of_unhealthy_routes_drops_every_route() -> None:
+    """`"health"` is a fact about the Offering, so it drops like a measurement."""
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "unhealthy-route",
+                        "provider-a",
+                        recommendable=False,
+                        not_recommended_because="health",
+                    )
+                ],
+                callable_now=False,
+            )
+        ]
+    )
+    document["rows"][0]["not_callable_because"] = "health"
+
+    answer = parse_guidance(document)
+
+    assert answer.routes == ()
+    assert {entry["alias"] for entry in answer.withdrawn} == {"unhealthy-route"}
+
+
+def test_an_uncallable_row_of_unknown_reasons_drops_every_route() -> None:
+    """A reason this build does not know must never become kept capacity.
+
+    The sibling adds a field without raising `schema_version`. It can add a
+    value the same way, so silence about a value is not evidence that it names a
+    report.
+    """
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "future-reason-route",
+                        "provider-a",
+                        recommendable=False,
+                        not_recommended_because="something_new",
+                    )
+                ],
+                callable_now=False,
+            )
+        ]
+    )
+    document["rows"][0]["not_callable_because"] = "something_new"
+
+    answer = parse_guidance(document)
+
+    assert answer.routes == ()
+    assert {entry["alias"] for entry in answer.withdrawn} == {
+        "future-reason-route"
+    }
+
+
+def test_a_demoted_route_that_is_unavailable_is_dropped_in_any_row() -> None:
+    """`available` is a separate test, and no reason exempts a Route from it."""
+    document = guidance_document(
+        [
+            guidance_row(
+                "model-1",
+                [
+                    guidance_route(
+                        "unavailable-demoted-route",
+                        "provider-a",
+                        available=False,
+                        recommendable=False,
+                        not_recommended_because="headroom",
+                    )
+                ],
+                callable_now=False,
+            )
+        ]
+    )
+    document["rows"][0]["not_callable_because"] = "headroom"
+
+    answer = parse_guidance(document)
+
+    assert answer.routes == ()
+    assert {entry["alias"] for entry in answer.withdrawn} == {
+        "unavailable-demoted-route"
     }
 
 
@@ -756,10 +827,8 @@ def test_a_callable_row_keeps_a_demoted_route_beside_a_recommended_one() -> None
 
     One Route is recommended. One is demoted only by a Reading. The row holds a
     recommendable Route, so it reports `callable_now: true` and states no row
-    reason. The per-Route rule then keeps the demoted Route on its own merit.
-
-    This is the shape the sibling calls a mixed row. It is the ordinary case
-    once an operator turns `demote_at_full` on, so it is pinned here.
+    reason. The sibling confirmed both on 2026-07-30: a callable row reads
+    `null` whatever it holds.
     """
     document = guidance_document(
         [
@@ -789,46 +858,21 @@ def test_a_callable_row_keeps_a_demoted_route_beside_a_recommended_one() -> None
     assert answer.withdrawn == ()
 
 
-def test_a_measured_row_reason_also_drops_a_route_demoted_only_by_a_reading() -> None:
-    """Known limitation, pinned so a change to it is deliberate.
+def test_an_uncallable_route_stating_no_reason_is_dropped_as_a_guard() -> None:
+    """A guard, not a rule. The sibling's guarantee makes this unreachable.
 
-    A row that is not callable states its measured cause, because a fact
-    outranks a report. Such a row can still hold one Route that no measurement
-    touched: `available` is true, `exhausted` is false, and its own reason reads
-    `"headroom"`.
+    `callable_now` is false exactly when every Route carries a non-null
+    `not_recommended_because`. So a Route that is not callable and states no
+    reason contradicts the guarantee.
 
-    The row gate drops that Route with the rest of the row. So `lane` refuses
-    that one Route on the strength of a Reading, which ADR 0009 forbids
-    everywhere else.
-
-    The row shape is reachable in principle, because `callable_now` is false
-    whenever no Route is recommendable, and a Route is not recommendable when it
-    is exhausted OR when it is demoted. Whether the sibling ever emits it is an
-    open question, recorded in `.scratch/lane-v3-readings/upstream-reply-2.md`.
-    Nothing emits it today, because `demote_at_full` defaults off.
-
-    Do not change this behaviour to make a test pass. Read the second amendment
-    to ADR 0009 first.
+    Drop it. A reason with no name is not evidence that nothing was measured,
+    and a broken guarantee must cost conservatism rather than spent capacity.
     """
     document = guidance_document(
         [
             guidance_row(
                 "model-1",
-                [
-                    guidance_route(
-                        "measured-route",
-                        "provider-a",
-                        recommendable=False,
-                        exhausted=True,
-                        not_recommended_because="exhausted",
-                    ),
-                    guidance_route(
-                        "merely-demoted-route",
-                        "provider-b",
-                        recommendable=False,
-                        not_recommended_because="headroom",
-                    ),
-                ],
+                [guidance_route("silent-route", "provider-a")],
                 callable_now=False,
             )
         ]
@@ -838,27 +882,33 @@ def test_a_measured_row_reason_also_drops_a_route_demoted_only_by_a_reading() ->
     answer = parse_guidance(document)
 
     assert answer.routes == ()
-    assert {entry["alias"] for entry in answer.withdrawn} == {
-        "measured-route",
-        "merely-demoted-route",
-    }
+    assert {entry["alias"] for entry in answer.withdrawn} == {"silent-route"}
 
 
-def test_the_candidate_order_holds_an_exempted_row_in_place_in_the_middle() -> None:
-    """A row kept only for `"headroom"` changes no order in the middle."""
+def test_the_candidate_order_holds_a_kept_demoted_row_in_place() -> None:
+    """A row kept because every Route in it is merely demoted changes no order."""
     document = guidance_document(
         [
             guidance_row("model-1", [guidance_route("row-a-route", "provider-a")]),
             guidance_row(
                 "model-2",
-                [guidance_route("row-b-route", "provider-b")],
+                [
+                    guidance_route(
+                        "row-b-route",
+                        "provider-b",
+                        recommendable=False,
+                        not_recommended_because="headroom",
+                    )
+                ],
                 callable_now=False,
             ),
             guidance_row("model-3", [guidance_route("row-c-route", "provider-c")]),
         ]
     )
     document["rows"][1]["not_callable_because"] = "headroom"
+
     answer = parse_guidance(document)
+
     assert [route.alias for route in answer.routes] == [
         "row-a-route",
         "row-b-route",

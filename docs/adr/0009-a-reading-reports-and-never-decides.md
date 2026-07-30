@@ -210,3 +210,43 @@ warns against, and it should not be done on an inference.
 Nothing emits the shape today, because `demote_at_full` defaults off.
 `tests/test_guidance.py` pins the current behaviour under a name that says it is
 a limitation, so a later change to it is deliberate rather than accidental.
+
+## Third amendment, 2026-07-30: the row's reason decides nothing
+
+The sibling answered both open questions, and the limitation above is now fixed.
+
+A callable row states `null` whatever it holds, so a demoted Route inside one
+was never at risk. That reading was right.
+
+The other shape occurs, and it is not contrived. The sibling named it: an
+exhausted passthrough Route beside a demoted one, joined by a Reference Model.
+That is the shape the operator's own seats and subscription already have. The
+sibling also stated what it intends: read each Route's own reason and ignore the
+row's.
+
+What unblocked the fix was neither of those. It was the biconditional becoming a
+guarantee. `callable_now` is false exactly when every Route in the row carries a
+non-null `not_recommended_because`, and that is now written into the sibling's
+schema reference rather than derived by a reader from two other properties.
+
+The previous amendment refused to delete the row gate on an inference. That
+refusal was right and it is worth keeping the reason. Two properties that happen
+to imply a third are not a contract, because either can move without the
+implication being revisited. A stated guarantee can be relied on, and a derived
+one can only be re-derived.
+
+So Selection now reads a Route's own reason and nothing above it. A Route drops
+when it is unavailable, or when it is not recommendable for a reason other than
+`"headroom"`. The row's reason is reported and never acted on. A test states the
+rule directly: one Route, four different row reasons, one outcome.
+
+One guard survives the deletion. A Route that is not callable while stating no
+reason contradicts the guarantee. It is dropped, because a reason with no name is
+not evidence that nothing was measured, and a broken guarantee must cost
+conservatism rather than spent capacity. The guarantee makes that branch
+unreachable, so it is a guard and not a rule, and the test that covers it says
+so.
+
+Live behaviour did not change. Measured 2026-07-30: the only uncallable row on
+the proxy held Routes whose own reason read `"health"`. The old rule dropped them
+through the row and the new rule drops them through each Route.
