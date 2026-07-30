@@ -5,12 +5,27 @@
 # resolved per Attempt from Guidance, so this file cannot go stale when a
 # provider changes.
 #
+# This file is a starting point, never a catalogue. A Role is named after its
+# work, and you declare the set: `lane` validates no Role name. So add a Role
+# for each kind of work you dispatch, and put the invariants of that work in
+# the entry rather than on the command line. The six Roles below demonstrate
+# the axes of variation; they are not the Roles you must use. See ADR 0010.
+#
 # axis         which quality score to rank by: coding, reasoning, agentic, speed
 # needs_width  require a window above 200,000 tokens
 # min_context  require at least this many input tokens
 # single_pass  this Role reads once and answers once, so compaction may be
 #              disabled to reach a window a Wide Alias cannot express.
 #              Never set this on a Role that runs many turns.
+#
+#              The two mistakes do not cost the same. Leave it false on a Role
+#              that reads once and you forgo one way to widen the window, and
+#              nothing else. Set it true on a Role that runs many turns and the
+#              Role loses its context in the middle of the work. So false is
+#              the safe default, and true is a claim about the work.
+#
+#              It is independent of `axis`. Reasoning work that runs many turns
+#              sets axis = "reasoning" and single_pass = false; see `analyst`.
 # prefer       free or flat_rate, for bulk work where cost beats score
 # cost_bases   the Cost Bases this Role may spend on. Selection drops any other
 #              Route, so work stops rather than escalating in silence. Omit to
@@ -29,6 +44,19 @@
 #              capabilities every Route must state, such as tool_use, vision or
 #              structured_output. Guidance reports them per model, and a Route
 #              the operator declared may state none at all.
+#
+#              Declare a capability here when the work cannot proceed without
+#              it. An agent that cannot see an image cannot diff two frames, so
+#              that is a fact about the work and not a preference of the
+#              caller. Stated here it holds on every Dispatch; passed as a flag
+#              it holds until the one call that forgets it.
+#
+#              Warning: a requirement costs reach, the way needs_width does.
+#              Selection drops every Route that states less, so `no_route` with
+#              filter `capabilities` becomes likelier. Measured 2026-07-28:
+#              requiring vision and structured_output took an ordinary Role
+#              from 58 Routes to 19, and changed which Route came first.
+#              Require what the work needs, and no more.
 # fair_use_allowances
 #              fair-use Allowances this Role may reach. Guidance marks an
 #              Allowance `fair_use` when it is unmetered with no number stating
@@ -84,6 +112,37 @@ axis = "coding"
 needs_width = false
 single_pass = true
 
+# Reasoning work that runs many turns. It reads material, follows what it
+# finds, reads more, then writes down what it understood: recover a file
+# format, read a binary and write its specification, trace a fault through
+# logs.
+#
+# The pairing below is deliberate and it is legal. `axis` and `single_pass` are
+# independent, so reasoning does not imply a single pass. This Role keeps
+# compaction, so it cannot pass 200,000 tokens without a Wide Alias — which is
+# the correct trade for work that reads a file more than once. See ADR 0010.
+[roles.analyst]
+axis = "reasoning"
+needs_width = false
+single_pass = false
+
+# Work that must look at an image: judge a screenshot, diff two rendered
+# frames, read a diagram. The capability is stated here because it is an
+# invariant of the work rather than a choice per Dispatch.
+#
+# The axis is reasoning, not coding. The work compares and judges; it does not
+# produce code. No axis scores perception, so this is the closest proxy, and it
+# matters more than usual because the capability filter leaves few Routes to
+# rank.
+[roles.visual-reviewer]
+axis = "reasoning"
+needs_width = false
+single_pass = false
+requires_capabilities = ["vision"]
+
+# `bulk` names the shape and the stakes of the work, not a way of spending:
+# many mechanical edits, low consequence for each one. `prefer = "free"`
+# follows from the low stakes. Do not rename it to match the other entries.
 [roles.bulk]
 axis = "coding"
 needs_width = false

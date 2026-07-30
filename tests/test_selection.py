@@ -115,6 +115,25 @@ def test_non_single_pass_role_on_the_same_route_adds_neither_variable() -> None:
     assert candidate.window == NARROW_BUDGET
 
 
+def test_an_iterative_reasoning_role_selects_and_gets_no_width_lever() -> None:
+    """ADR 0010. Reasoning does not imply a single pass.
+
+    `axis` and `single_pass` are independent, and only `single_pass` gates the
+    second width lever. A consuming project read `single_pass = true` on the
+    one reasoning Role in the example Map and reported this combination as
+    inexpressible.
+
+    It selects. It forgoes the lever, which is the correct result for work
+    that reads a file more than once, so the window stays narrow.
+    """
+    role = Role(name="analyst", axis="reasoning", single_pass=False)
+    route = _route(context_tokens=500_000)
+    candidates = select_candidates(_answer([route], axis="reasoning"), role)
+    assert [c.route.alias for c in candidates] == ["claude-route-a"]
+    assert candidates[0].env == {}
+    assert candidates[0].window == NARROW_BUDGET
+
+
 # --- required assertion 4 ---------------------------------------------------
 
 

@@ -329,39 +329,56 @@ Two TOML files, both read with `tomllib`.
 `~/.config/claude-lanes/roles.toml` declares the Role Map: which axis and
 which delivery each Role uses. It states no model, no Alias and no
 provider — a model is resolved per Attempt from Guidance, so this file
-cannot go stale when a provider changes. A working example lives at
-`examples/roles.toml`. A Role can also state a width requirement and its
-own spend list:
+cannot go stale when a provider changes.
+
+A Role is named after its work, and you declare the set: `lane` validates no
+Role name. The Role Map to copy and edit lives at `examples/roles.toml`, and it
+is the one place this repository states a Role. See ADR 0010.
+
+The snippets below show the syntax of each field. Every Role name in them is
+fictional, so that no snippet competes with a real entry in that file.
+
+A Role can state a width requirement and its own spend list:
 
 ```
-[roles.planner]
+# work whose input arrives in the conversation and cannot be read again
+[roles."<a-wide-single-pass-role>"]
 axis = "reasoning"
 needs_width = true
 min_context = 500000
 single_pass = true
 
-[roles.implementer]
+# work that edits code across many turns
+[roles."<an-iterative-coding-role>"]
 axis = "coding"
 needs_width = false
 single_pass = false
 cost_bases = ["free", "flat_rate"]
 ```
 
+Leave `needs_width` false for work that reads files, and set `single_pass` true
+only where the work truly reads once. `examples/roles.toml` states why for
+both.
+
 A Role can also guard an Allowance, which is the credential a draw bills to, and
 require a capability:
 
 ```
-[roles.bulk]
-axis = "coding"
+# work that cannot proceed without sight, such as a frame diff
+[roles."<a-guarded-role>"]
+axis = "reasoning"
+requires_capabilities = ["vision"]
 exclude_allowances = ["<an-allowance-to-save-for-other-work>"]
 fair_use_allowances = ["<a-fair-use-allowance-you-accept>"]
-requires_capabilities = ["tool_use"]
 
-  [roles.bulk.allowance_caps."<a-capped-allowance>"]
+  [roles."<a-guarded-role>".allowance_caps."<a-capped-allowance>"]
   max_concurrency = 2
   max_attempts = 40
   window = "24h"
 ```
+
+Declare a capability where the work cannot proceed without it. A requirement
+costs reach, so require what the work needs and no more.
 
 `~/.config/claude-lanes/profiles.toml` declares the Profile registry. Each entry
 states its `kind`, which says where the model list comes from:

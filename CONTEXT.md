@@ -58,10 +58,17 @@ _Avoid_: output, deliverable
 ### Choosing who does the work
 
 **Role**:
-What a Dispatch is for: planner, implementer, reviewer, bulk. A Role
-decides the quality axis to ask Guidance for, whether the work needs
-width, and whether compaction may be disabled. The orchestrator is not a
-Role, because nothing dispatches it.
+What a Dispatch is for, named after the work rather than after the way a
+model is chosen. A planner plans; a reviewer reviews. A Role decides the
+quality axis to ask Guidance for, whether the work needs width, and whether
+compaction may be disabled.
+
+The operator declares the set, and `lane` validates no Role name. So the
+Roles in one Role Map are that operator's work, and another operator has
+different ones. A Role also carries the invariants of its work, such as a
+capability the work cannot proceed without. See ADR 0010.
+
+The orchestrator is not a Role, because nothing dispatches it.
 _Avoid_: agent type, persona, job
 
 **Role Map**:
@@ -192,9 +199,25 @@ A Role that reads a large input once and answers once, such as planner or
 reviewer. Compaction cannot help such a Role, so a Single-Pass Role may
 run with compaction disabled and reach a window above 200,000 without a
 Wide Alias. That works only for a model id the harness does not
-recognise. An iterative Role must keep compaction, because it needs many
+recognise. An Iterative Role must keep compaction, because it runs many
 turns.
+
+The two mistakes do not cost the same. A Role declared iterative when it
+reads once forgoes one way to widen the window, and nothing else. A Role
+declared single-pass when it runs many turns loses its context in the
+middle of the work. So declare a Role single-pass only where the work
+truly reads once.
 
 Width is about work that needs the whole input at one time. A read that
 splits into pieces is narrow work, whatever its size.
 _Avoid_: one-shot, read-only, stateless
+
+**Iterative Role**:
+A Role that runs many turns: it reads, it acts, then it reads again. It is
+the counterpart of a Single-Pass Role. Compaction must stay on, so an
+Iterative Role cannot reach a window above 200,000 without a Wide Alias.
+
+Iteration says nothing about the quality axis. An Iterative Role ranks on
+any of the four, so reasoning work that runs many turns is an ordinary
+Iterative Role and not a contradiction.
+_Avoid_: multi-turn, conversational, stateful

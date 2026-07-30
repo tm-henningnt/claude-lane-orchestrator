@@ -12,15 +12,46 @@ from lane.config import ConfigError, load_roles
 from tests.conftest import FakeHost
 
 
-def test_the_four_roles_load(config_dir: Path) -> None:
+def test_the_example_roles_load(config_dir: Path) -> None:
+    """The contents of the shipped example, which other tests depend on.
+
+    This pins one document, never the domain. The operator declares the set
+    and `lane` validates no Role name; see ADR 0010. So a Role added here is
+    an edit to an example, and never a change to what a Role may be called.
+    """
     roles = config.load_roles(config_dir / "roles.toml")
-    assert sorted(roles) == ["bulk", "implementer", "planner", "reviewer"]
+    assert sorted(roles) == [
+        "analyst",
+        "bulk",
+        "implementer",
+        "planner",
+        "reviewer",
+        "visual-reviewer",
+    ]
 
 
 def test_a_single_pass_role_says_so(config_dir: Path) -> None:
     roles = config.load_roles(config_dir / "roles.toml")
     assert roles["planner"].single_pass is True
     assert roles["implementer"].single_pass is False
+
+
+def test_a_role_reasons_across_many_turns(config_dir: Path) -> None:
+    """ADR 0010. `axis` and `single_pass` are independent fields.
+
+    A consuming project read one reasoning Role, saw `single_pass = true` on
+    it, and reported that reasoning work across many turns was inexpressible.
+    `analyst` is the example that says otherwise.
+    """
+    roles = config.load_roles(config_dir / "roles.toml")
+    assert roles["analyst"].axis == "reasoning"
+    assert roles["analyst"].single_pass is False
+
+
+def test_a_role_carries_the_capability_its_work_needs(config_dir: Path) -> None:
+    """ADR 0010. An invariant of the work rides on the Role, not on a flag."""
+    roles = config.load_roles(config_dir / "roles.toml")
+    assert roles["visual-reviewer"].requires_capabilities == ("vision",)
 
 
 def test_a_role_names_no_model(config_dir: Path) -> None:
