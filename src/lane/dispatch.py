@@ -437,7 +437,7 @@ def execute_walk(
     # Named chain members the world took away, in the most recent Selection.
     # Selection runs per Attempt, so a member Gone at Attempt 1 and back at
     # Attempt 2 leaves this list.
-    chain_dropped: list[dict[str, str]] = []
+    chain_dropped: list[dict[str, str | None]] = []
     # What Role mode would have chosen, from the most recent Selection. Empty
     # in Role mode and on a direct Profile.
     comparison: dict[str, Any] = {}
@@ -555,10 +555,10 @@ def execute_walk(
             allowance=candidate.route.allowance,
             at=host.now(),
             cost_basis=candidate.route.cost_basis,
-            # Collapsed to a bool here on purpose. A Route stating no rate is
-            # treated as spend at the moment it is recorded, so a `None` in a
-            # stored draw means only that an older build wrote it. See ADR
-            # 0013.
+            # Collapsed to a bool here on purpose, so a `None` in a stored
+            # draw means only that an older build wrote it. Guidance derives
+            # this from Cost Basis, so it restates the basis beside it rather
+            # than adding a second fact. See ADR 0013.
             rate_is_list_price=bool(candidate.route.rate_is_list_price),
         )
 

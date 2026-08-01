@@ -538,6 +538,24 @@ demotion is a report, so dropping it would refuse a Dispatch on a Reading. Every
 other reason drops the Route, including `null` and a value this build does not
 know. See ADR 0009.
 
+### Warning: gate on `recommendable`, never on `available`
+
+An Excluded Offering now stays in the proxy's configuration and only stops being
+recommended. The sibling changed this because every write to that configuration
+restarts the proxy and ends every session in flight, and Health State changes
+its mind often.
+
+So `available: true` beside `recommendable: false` is the ordinary case, not the
+rare one. Measured 2026-08-01: 6 of 78 Routes read exactly that, and **no Route
+read `available: false` at all**. A caller filtering on `available` would pick
+all 6 Routes known to be failing. `lane` gates on `recommendable` and reports
+`excluded` beside it.
+
+A Route also carries `not_served_at`: when the running proxy last refused this
+Alias as one it does not serve. There is no matching `served: true`, because
+nothing measures the positive — the proxy states "not served" only on a failed
+call. Read its age the way a Reading's age is read, and decide nothing from it.
+
 ## Warning: a Lane can run any command the operator can
 
 A Lane runs with `bypassPermissions` by default. The print mode cannot

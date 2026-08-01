@@ -127,21 +127,23 @@ of the two windows. See ADR 0009.
 _Avoid_: quota, budget, remaining, capacity, usage
 
 **Billed Draw**:
-A draw that becomes an invoice. A Route states it through
-`rate_is_list_price: false`, which claims the rate is what the vendor
-charges. Only a Billed Draw is money, so only a Billed Draw is compared
-against a spend ceiling. A Route stating no rate counts as one, because
-an unstated cost is treated as spend.
+A draw that becomes an invoice: a Route whose Cost Basis is `metered`,
+`passthrough` or `unknown`. Only a Billed Draw is money, so only a Billed
+Draw is compared against a spend ceiling. A `passthrough` Route on a
+subscription is counted here and should not be, and `lane` cannot tell:
+a Cost Basis describes the Offering and never the caller's own plan. So
+the figure is conservative rather than exact. See ADR 0013.
 _Avoid_: cost, spend, charge
 
 **Reference Burn**:
-A draw against an allowance already paid for. A Route states it through
-`rate_is_list_price: true`, so its figure is a burn rate and never a bill.
-Report it per Allowance and per Cost Basis, in the units it arrived in.
-Never add a Reference Burn to a Billed Draw. Never render one against a
-currency ceiling. A subscription night reads as a four-figure invoice
-that way. Cost Basis cannot tell the two apart, because a `passthrough`
-Route can bill a subscription too.
+A draw against an allowance already paid for: a Route whose Cost Basis is
+`free` or `flat_rate`. Its figure is a burn rate and never a bill. Report
+it per Allowance and per Cost Basis, in the units it arrived in. Never add
+a Reference Burn to a Billed Draw. Never render one against a currency
+ceiling. A subscription night reads as a four-figure invoice that way.
+
+`rate_is_list_price` states the same split and is derived from Cost Basis,
+so the two never disagree. Read either; never treat them as two facts.
 _Avoid_: cost, spend, notional cost, list price
 
 **Wide Alias**:

@@ -72,11 +72,12 @@ class Draw:
     between Routes. So a draw is recorded per Attempt and never per Run.
 
     `rate_is_list_price` decides whether this draw is a Billed Draw or a
-    Reference Burn, and Cost Basis does not: a `passthrough` Route can bill a
-    subscription. It is collapsed to a bool when the draw is recorded, because
-    a Route stating no rate is treated as spend at that moment. So `None` here
-    means only that an older build wrote the row, and such a draw is
-    unclassified rather than guessed at. See ADR 0013.
+    Reference Burn. Guidance derives it from Cost Basis — true for `free` and
+    `flat_rate` — so the two fields state one fact and cannot disagree. Both
+    are recorded because the ledger reports per basis as well as per credential.
+
+    `None` means only that an older build wrote the row, and such a draw reads
+    as unclassified rather than guessed at. See ADR 0013.
     """
 
     allowance: str
@@ -442,13 +443,16 @@ def recorded_cost_total(*, state_root: Path | None = None) -> float:
 def spend_report(*, state_root: Path | None = None) -> dict[str, Any]:
     """Split every recorded draw into the two claims it can make.
 
-    A **Billed Draw** becomes an invoice: the Route stated a rate that is what
-    the vendor charges, or stated no rate at all, which is treated as spend.
-    Only this figure meets a currency ceiling.
+    A **Billed Draw** becomes an invoice: a Route whose Cost Basis is
+    `metered`, `passthrough` or `unknown`. Only this figure meets a currency
+    ceiling. A `passthrough` Route billing a subscription is counted here and
+    should not be; nothing `lane` reads states the caller's own plan, so the
+    figure is conservative rather than exact. See ADR 0013.
 
-    A **Reference Burn** draws on an allowance already paid for. Its figure is
-    a burn rate, so it is reported per Allowance and per Cost Basis and is
-    never added to a Billed Draw.
+    A **Reference Burn** draws on an allowance already paid for: `free` or
+    `flat_rate`. Its figure is a burn rate, so it is reported per Allowance and
+    per Cost Basis and is never added to a Billed Draw. Measured 2026-08-01: 75
+    of 79 Routes on this machine are a Reference Burn.
 
     An **unclassified** draw was written by a build that recorded neither
     field. Nothing states which kind it was, so it is neither, and it stays out

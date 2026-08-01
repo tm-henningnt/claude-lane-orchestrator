@@ -286,6 +286,17 @@ paid for. Rank on it; never sum it into a total. `rate_source` says where the
 figure came from: `feed`, `reference` (another vendor's price for the same model)
 or `operator`.
 
+Guidance derives this flag from Cost Basis: it is true for `free` and
+`flat_rate`. So it is Cost Basis restated under a name that says what to do
+with the figure, and the two can never disagree. Measured 2026-08-01: 75 of 79
+Routes read true, so nearly all capacity here is burn rather than money.
+
+Sort on the rate inside one Allowance where the flag is true. That is the
+signal for choosing between models on one subscription, and it is published:
+7 of 11 multi-Route Allowances carry distinct rates today, the largest spanning
+a 53-fold range. Where every rate reads `null`, `draw_note` is the only signal
+and it is prose — print it and rank nothing by it.
+
 A dry run reports the Reading Guidance stated for each Route: how drawn its
 Allowance is, as a hand-mapped source measured it. Read `litellm-maintainer
 entitlements --json` for the window breakdown and an Allowance's own state;

@@ -72,6 +72,22 @@ class Route:
     recommendable: bool = True
     exhausted: bool = False
 
+    # An Excluded Offering stays in the proxy's config and stops being
+    # recommended. Since the sibling's ADR 0014 an exclusion no longer removes
+    # an Alias, because every config write restarts the proxy and ends every
+    # session in flight. So `available` stays true where it used to go false,
+    # and `recommendable` is the field that moves. Read `recommendable`; never
+    # gate on `available`.
+    excluded: bool = False
+
+    # When the running proxy last refused this Alias as one it does not serve.
+    # `None` means no such refusal was recorded, and never that the Alias is
+    # known good: nothing measures the positive, because the proxy states "not
+    # served" only on a failed call and the sibling's Prober bypasses the proxy
+    # entirely. Judge its age the way a Reading's age is judged. Report it and
+    # decide nothing from it.
+    not_served_at: str | None = None
+
     # What a draw on this Route costs, per million tokens.
     #
     # Warning: a rate with `rate_is_list_price` true is a burn rate, never a
@@ -193,6 +209,15 @@ class GuidanceAnswer:
     # `quota_exhausted` carries a refill time, so only that shape says when to
     # try again. See the Withdrawn Route entry in CONTEXT.md.
     withdrawn: tuple[dict[str, object], ...] = ()
+    # Every Offering the sibling holds that carries no Route, with the stage
+    # that blocked it. Read it to learn why a named Alias resolved to nothing,
+    # and whether it returns.
+    #
+    # Warning: a bulk filter is excluded from this list by design, so an id
+    # absent here is not proof the Offering is unknown. Measured 2026-08-01:
+    # 54 entries, against 619 had bulk drops been listed. Run
+    # `litellm-maintainer explain <offering-or-alias>` for one the list omits.
+    routeless: tuple[dict[str, object], ...] = ()
 
 
 def build_command(axis: str, *, prefer: str | None = None) -> list[str]:
@@ -256,6 +281,8 @@ def _row_routes(row: dict[str, Any]) -> list[Route]:
                 callable_now=callable_now,
                 not_callable_because=not_callable_because,
                 available=_field(raw, "available", where),
+                excluded=bool(raw.get("excluded", False)),
+                not_served_at=raw.get("not_served_at"),
                 cost_basis=_field(raw, "cost_basis", where),
                 entitlement=raw.get("entitlement", ""),
                 provider_id=_field(raw, "provider_id", where),
@@ -313,12 +340,18 @@ def parse_guidance(document: dict[str, Any]) -> GuidanceAnswer:
     "headroom"`.
 
     Warning: `recommendable` is the one of the three that does not follow from
-    the others. A Route can be served and callable by exact Alias and still
-    refuse, because a recorded quota exhaustion has not cleared. Keeping such a
-    Route would burn an Attempt on a refusal this tool was told about in
-    advance. Measured 2026-07-28 on the operator's proxy: `recommendable`
-    tracked `available` on all 79 Routes, so the test was inert then and is
-    correct the day a client-billed allowance runs dry.
+    the others, and it is the only one to gate on. A Route can be served and
+    callable by exact Alias and still refuse, because a recorded quota
+    exhaustion has not cleared. Keeping such a Route would burn an Attempt on a
+    refusal this tool was told about in advance.
+
+    That test is no longer the inert guard it once was. The sibling's ADR 0014
+    stopped an exclusion from removing an Alias, because every config write
+    restarts the proxy and ends every session in flight. So an Excluded
+    Offering now stays in the config and only stops being recommended.
+    Measured 2026-08-01: 6 of 78 Routes read `available: true` with
+    `recommendable: false`, and NO Route read `available: false`. A caller
+    gating on `available` would now pick 6 Routes known to be failing.
 
     A Route demoted only for `"headroom"` is the one exception, and it is kept
     rather than dropped. That value means Guidance's own `demote_at_full`
@@ -418,6 +451,7 @@ def parse_guidance(document: dict[str, Any]) -> GuidanceAnswer:
         routes_stated=stated,
         dropped_not_callable=dropped,
         withdrawn=tuple(withdrawn),
+        routeless=tuple(document.get("routeless") or ()),
     )
 
 

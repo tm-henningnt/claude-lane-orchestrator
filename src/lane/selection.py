@@ -126,18 +126,50 @@ GONE_FILTER = "model_not_offered"
 
 @dataclass(frozen=True)
 class DroppedModel:
-    """One member a chain could not build, and why."""
+    """One member a chain could not build, and why.
+
+    `stage` and `refills_at` come from Guidance's `routeless` list, where it
+    names the Alias. `stage` names what blocked the Offering; `refills_at`
+    states when a recorded quota exhaustion clears. Both are `None` where
+    Guidance lists no entry for the Alias, which happens for an id a bulk
+    filter dropped. `litellm-maintainer explain <offering-or-alias>` answers
+    for one this list omits.
+
+    Warning: `refills_at: null` never means "it returns immediately". It means
+    no reset time was stated.
+    """
 
     model_id: str
     filter_name: str
     detail: str
+    stage: str | None = None
+    refills_at: str | None = None
 
-    def as_dict(self) -> dict[str, str]:
+    def as_dict(self) -> dict[str, str | None]:
         return {
             "model": self.model_id,
             "filter": self.filter_name,
             "detail": self.detail,
+            "stage": self.stage,
+            "refills_at": self.refills_at,
         }
+
+
+def routeless_entry(
+    model_id: str, answer: GuidanceAnswer | None
+) -> dict[str, object] | None:
+    """The `routeless` entry naming this Alias, or None.
+
+    Read by Alias. An entry states no Alias where none can be derived, and a
+    bulk-dropped Offering is left out of the list by design, so a miss here is
+    never proof the Offering is unknown.
+    """
+    if answer is None:
+        return None
+    for entry in answer.routeless:
+        if entry.get("alias") == model_id:
+            return entry
+    return None
 
 
 @dataclass(frozen=True)
@@ -195,6 +227,14 @@ def describe_candidate(candidate: Candidate) -> dict[str, object]:
     fixed. Reporting the two fields here is what tells a caller and a later
     reviewer that a kept Candidate was demoted, not ordinary.
 
+    `excluded` and `not_served_at` are copied unchanged too. An Excluded
+    Offering stays in the proxy's config and stops being recommended, so
+    `available` no longer moves for it. `not_served_at` is the time the running
+    proxy last refused this Alias as one it does not serve; `None` there means
+    no such refusal was recorded, never that the Alias is known good. Nothing
+    measures the positive. Judge its age as a Reading's age is judged, and
+    decide nothing from it.
+
     `not_callable_because` is the same report at the ROW level: a Candidate
     carrying `callable_now: false` survived only because its row's
     `not_callable_because` read `"headroom"`, meaning every Route in that row
@@ -212,6 +252,8 @@ def describe_candidate(candidate: Candidate) -> dict[str, object]:
         "scale_note": route.scale_note,
         "draw_note": route.draw_note,
         "recommendable": route.recommendable,
+        "excluded": route.excluded,
+        "not_served_at": route.not_served_at,
         "not_recommended_because": route.not_recommended_because,
         "not_callable_because": route.not_callable_because,
         "input_usd_per_1m_tokens": route.input_usd_per_1m_tokens,
@@ -780,11 +822,20 @@ def candidates_for_named_models(
                 # property the work needs. Both are deterministic, so the
                 # caller must learn its own instruction was refused.
                 raise
+            listed = routeless_entry(model_id, answer)
             dropped.append(
                 DroppedModel(
                     model_id=model_id,
                     filter_name=exc.filter_name,
                     detail=str(exc),
+                    stage=(
+                        None if listed is None else str(listed.get("stage"))
+                    ),
+                    refills_at=(
+                        None
+                        if listed is None or listed.get("refills_at") is None
+                        else str(listed.get("refills_at"))
+                    ),
                 )
             )
 

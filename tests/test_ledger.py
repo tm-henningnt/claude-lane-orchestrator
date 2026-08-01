@@ -594,3 +594,29 @@ def test_a_cost_recorded_with_no_allowance_reads_unclassified(
     ledger.record_attempt_cost(run.run_id, 3.0)
 
     assert ledger.spend_report()["unclassified_usd"] == pytest.approx(3.0)
+
+
+def test_a_passthrough_draw_is_billed_though_it_may_be_a_subscription(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    """The knowingly conservative case, pinned so nobody reads it as exact.
+
+    Guidance derives `rate_is_list_price` from Cost Basis, so `passthrough`
+    counts as money. A passthrough Route billing a subscription seat is
+    over-counted, and `lane` cannot tell: a Cost Basis describes the Offering
+    and never the caller's own plan. See ADR 0013.
+    """
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    run = _make_run(host, cwd, "run-passthrough")
+    ledger.record_run(run, pid=None)
+    _draw(
+        host, run.run_id, 2.73,
+        allowance="pool:a-subscription", cost_basis="passthrough",
+        rate_is_list_price=False,
+    )
+
+    report = ledger.spend_report()
+
+    assert report["billed_usd"] == pytest.approx(2.73)
+    assert report["reference_burn_usd"] == pytest.approx(0.0)
