@@ -14,6 +14,7 @@ refusal name themselves in prose, not in a field.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -37,8 +38,23 @@ OutcomeClass = Literal[
 # `cache_creation_input_tokens`. See `_no_tool_use`.
 COLD_RESULT_MAX_TURNS = 2
 
+# A cap, in characters, on the provider text carried into a refusal detail.
+# A provider can answer with a whole HTML error page, and the detail travels
+# in every Attempt record and every result document. The full text stays in
+# the Attempt's own file, which `paths` names.
+REFUSAL_TAIL_CAP = 300
+
 _QUOTA_MARKERS = ("quota", "rate limit", "rate_limit")
-_UNKNOWN_MODEL_MARKERS = ("unknown model", "model not found", "no such model")
+# `invalid model name` is what the proxy actually says. Measured 2026-07-31:
+# 10 Attempts refused with `Invalid model name passed in model=<alias>` and
+# every one recorded `api_error_status=400`, because no marker here matched
+# and the sentence naming the cause was discarded.
+_UNKNOWN_MODEL_MARKERS = (
+    "unknown model",
+    "model not found",
+    "no such model",
+    "invalid model name",
+)
 _OVERSIZED_MARKERS = (
     "too long",
     "maximum context length",
@@ -48,6 +64,38 @@ _OVERSIZED_MARKERS = (
     "prompt is too long",
 )
 _THRASHING_MARKER = "autocompact is thrashing"
+
+# Warning: a provider's error body is not this tool's text, and a provider can
+# echo the request that failed. So a body can carry the credential that sent
+# it. The detail travels into every Attempt record and every result document,
+# and a credential written there is disclosed: it cannot be unsaid, only
+# rotated. Every shape below is removed before a body is stored.
+#
+# This redacts a shape and never a value: nothing here reads a real credential
+# to compare against, because a comparison would need the secret in hand.
+_SECRET_PATTERNS = (
+    # `Bearer <token>`, and the same after an `Authorization:` header name.
+    re.compile(r"(?i)\b(bearer|basic)\s+\S+"),
+    re.compile(r"(?i)\b(authorization|x-api-key|api-key|proxy-authorization)\b\s*[:=]\s*\S+"),
+    # A named key in a query string, a JSON body or a shell environment.
+    re.compile(r"(?i)\b([a-z0-9_]*(?:api[_-]?key|token|secret|password))\b\s*[:=]\s*\"?[^\s\"',}]+"),
+    # A vendor key prefix followed by a long run. `sk-`, `sk-ant-`, `ghp_`.
+    re.compile(r"\b(sk|pk|rk|ghp|gho|github_pat)[-_][A-Za-z0-9_-]{12,}"),
+)
+_REDACTED = "[redacted]"
+
+
+def redact_secrets(text: str) -> str:
+    """Remove every credential shape from provider text before it is stored.
+
+    Warning: this is a net, not a proof. It removes the shapes a provider is
+    known to echo. A body that carries a secret in an unrecognised shape still
+    reaches the record, so never widen what is stored here on the assumption
+    that this function will catch it.
+    """
+    for pattern in _SECRET_PATTERNS:
+        text = pattern.sub(_REDACTED, text)
+    return text
 
 
 @dataclass(frozen=True)
@@ -67,17 +115,55 @@ class Outcome:
 
 
 def _parse(raw_stdout: str) -> dict[str, Any] | None:
-    """Parse the Lane's stdout. Return None on anything but a JSON object."""
+    """Parse the Lane's output into its result document, or None.
+
+    Two shapes reach here, and both are read. One JSON object is what
+    `--output-format json` returned, and what every Run directory written
+    before ADR 0011 holds. A stream is one JSON event per line, and its result
+    document is the last event whose `type` reads `result`.
+
+    Warning: a stream whose final event never arrived returns None, and the
+    caller reads that as `launch_failed`. That is the killed-mid-flight case,
+    and it must never read as success. A truncated last line is not a result.
+    """
     text = raw_stdout.strip()
     if not text:
         return None
     try:
         document = json.loads(text)
     except json.JSONDecodeError:
-        return None
+        return _result_event(text)
     if not isinstance(document, dict):
         return None
+    # A one-event stream parses as a single object too. A `type` that is not
+    # `result` means the Lane stopped before it finished, so this is not a
+    # result document however well it parses. A document with no `type` at all
+    # predates the stream and is read as a result, which is what it is.
+    kind = document.get("type")
+    if kind is not None and kind != "result":
+        return None
     return document
+
+
+def _result_event(text: str) -> dict[str, Any] | None:
+    """The final `type: "result"` event in a stream, or None.
+
+    Scan from the end: the result event is the last one a Lane emits, and a
+    stream can be long.
+    """
+    for line in reversed(text.splitlines()):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        try:
+            event = json.loads(stripped)
+        except json.JSONDecodeError:
+            # A truncated final line. Keep scanning: an earlier event may
+            # still be the result, and a partial line is never one.
+            continue
+        if isinstance(event, dict) and event.get("type") == "result":
+            return event
+    return None
 
 
 def _model_usage_entry(document: dict[str, Any]) -> tuple[str | None, dict[str, Any] | None]:
@@ -115,25 +201,48 @@ def _names_thrashing(result_text: str) -> bool:
     return _THRASHING_MARKER in result_text.lower()
 
 
-def _provider_refusal_detail(document: dict[str, Any], result_text: str) -> str | None:
-    """Detect a provider refusal. Return the detail string, or None."""
-    if document.get("api_error_status") is not None:
-        lowered = result_text.lower()
-        if any(marker in lowered for marker in _QUOTA_MARKERS):
-            return "quota"
-        if any(marker in lowered for marker in _OVERSIZED_MARKERS):
-            return "oversized request"
-        if any(marker in lowered for marker in _UNKNOWN_MODEL_MARKERS):
-            return "unknown model"
-        return f"api_error_status={document['api_error_status']}"
+def _refusal_label(result_text: str) -> str | None:
+    """Name the kind of refusal from the provider's text, or None."""
     lowered = result_text.lower()
     if any(marker in lowered for marker in _QUOTA_MARKERS):
         return "quota"
-    if any(marker in lowered for marker in _UNKNOWN_MODEL_MARKERS):
-        return "unknown model"
     if any(marker in lowered for marker in _OVERSIZED_MARKERS):
         return "oversized request"
+    if any(marker in lowered for marker in _UNKNOWN_MODEL_MARKERS):
+        return "unknown model"
     return None
+
+
+def _with_provider_words(label: str, result_text: str) -> str:
+    """Join a label to the provider's own words, capped.
+
+    Warning: a label is a guess from a substring match, and the provider's
+    sentence is the evidence. So the sentence is always carried, whether or
+    not a label was found. Discarding it cost ten Attempts their diagnosis.
+
+    Warning: the text is the provider's own body, and a provider can echo the
+    request that failed. So it is redacted before it is stored. See
+    `redact_secrets`, and never widen what is kept here on the assumption that
+    the net catches everything.
+    """
+    text = redact_secrets(" ".join(result_text.split()))
+    if not text:
+        return label
+    return f"{label}: {text[:REFUSAL_TAIL_CAP]}"
+
+
+def _provider_refusal_detail(document: dict[str, Any], result_text: str) -> str | None:
+    """Detect a provider refusal. Return the detail string, or None."""
+    label = _refusal_label(result_text)
+    status = document.get("api_error_status")
+    if status is not None:
+        return _with_provider_words(
+            label if label is not None else f"api_error_status={status}",
+            result_text,
+        )
+    if label is None:
+        return None
+    return _with_provider_words(label, result_text)
 
 
 def _no_tool_use(document: dict[str, Any]) -> bool:

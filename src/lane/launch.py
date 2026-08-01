@@ -26,6 +26,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Callable
 
 from lane.config import Profile
 from lane.host import Captured, Host
@@ -35,6 +36,17 @@ from lane.selection import Candidate
 # The width pair from ADR 0005. The override is silent without its partner.
 _DISABLE_COMPACT = "DISABLE_COMPACT"
 _MAX_CONTEXT_TOKENS = "CLAUDE_CODE_MAX_CONTEXT_TOKENS"
+
+# The event kind `--include-partial-messages` adds. It is consumed for the
+# Progress Record and never stored: one chunk per token would bury the
+# readable transcript and fill the state directory. See ADR 0011.
+_PARTIAL_EVENT_TYPE = "stream_event"
+
+
+def should_store(event: dict[str, Any]) -> bool:
+    """Whether one stream event belongs in the Attempt's stored transcript."""
+    return event.get("type") != _PARTIAL_EVENT_TYPE
+
 
 # The short block appended to a Briefing that names an acceptance command.
 # Kept short and clearly separated, so the Lane sees one source of truth
@@ -225,7 +237,16 @@ def build_command(
         "claude",
         "-p",
         "--output-format",
-        "json",
+        "stream-json",
+        # Chunk-level events. They are consumed and never stored: without them
+        # a Lane thinking for six minutes on one turn emits nothing, and "no
+        # activity" would describe the format rather than the Lane. See ADR
+        # 0011 and the Progress Record entry in CONTEXT.md.
+        "--include-partial-messages",
+        # Measured 2026-08-01 against claude 2.1.220: `--output-format
+        # stream-json` under `--print` refuses without this, with
+        # "When using --print, --output-format=stream-json requires --verbose".
+        "--verbose",
         "--model",
         alias,
         "--permission-mode",
@@ -247,49 +268,6 @@ def with_acceptance(briefing: str, accept_cmd: str | None) -> str:
     return briefing + _ACCEPT_HEADER + accept_cmd + "\n"
 
 
-def launch_detached(
-    host: Host,
-    *,
-    run: Run,
-    attempt: int,
-    profile: Profile,
-    candidate: Candidate,
-    permission_mode: str,
-    briefing: str,
-    accept_cmd: str | None = None,
-    process_env: dict[str, str] | None = None,
-) -> Launch:
-    """Start a Lane detached and return immediately with its pid.
-
-    Write the child's stdout to `run.attempt_json_path(attempt)` and its
-    stderr to `run.attempt_log_path(attempt)`. The caller stays free while
-    the Run directory fills.
-    """
-    env, dropped = assemble_env_checked(
-        profile, candidate, process_env=process_env
-    )
-    cmd = build_command(
-        alias=candidate.alias, permission_mode=permission_mode, cwd=run.cwd
-    )
-    stdin = with_acceptance(briefing, accept_cmd)
-    pid = host.spawn_detached(
-        cmd,
-        env=env,
-        cwd=run.cwd,
-        stdin=stdin,
-        stdout_path=run.attempt_json_path(attempt),
-        stderr_path=run.attempt_log_path(attempt),
-    )
-    return Launch(
-        attempt=attempt,
-        alias=candidate.alias,
-        cmd=tuple(cmd),
-        pid=pid,
-        width_applied=bool(candidate.env),
-        dropped_lone_override=dropped,
-    )
-
-
 def launch_and_wait(
     host: Host,
     *,
@@ -302,11 +280,20 @@ def launch_and_wait(
     accept_cmd: str | None = None,
     process_env: dict[str, str] | None = None,
     timeout: float | None = None,
+    on_event: Callable[[dict[str, Any]], None] | None = None,
+    on_start: Callable[[int], None] | None = None,
 ) -> tuple[Launch, Captured]:
-    """Run a Lane to completion and return the Launch and its Captured output.
+    """Run a Lane to completion, streaming its events to the Run directory.
 
-    Write the same two files a detached launch would write, so a Run
-    directory looks the same either way.
+    Each event reaches `attempt-NN.jsonl` as it arrives, so a Run in flight has
+    something to state and a Driver killed part way through leaves evidence.
+    See ADR 0011.
+
+    `on_event` sees every event as it lands. `on_start` sees the Lane's own pid
+    as soon as it exists.
+
+    Returns a `Captured` whose `stdout` is the whole event file, which is what
+    `classify` reads. It parses either shape.
     """
     env, dropped = assemble_env_checked(
         profile, candidate, process_env=process_env
@@ -315,15 +302,28 @@ def launch_and_wait(
         alias=candidate.alias, permission_mode=permission_mode, cwd=run.cwd
     )
     stdin = with_acceptance(briefing, accept_cmd)
-    captured = host.capture(cmd, env=env, cwd=run.cwd, stdin=stdin, timeout=timeout)
-    run.attempt_json_path(attempt).write_text(captured.stdout, encoding="utf-8")
-    run.attempt_log_path(attempt).write_text(captured.stderr, encoding="utf-8")
+    events_path = run.attempt_events_path(attempt)
+    streamed = host.stream(
+        cmd,
+        env=env,
+        cwd=run.cwd,
+        stdin=stdin,
+        timeout=timeout,
+        events_path=events_path,
+        on_event=on_event,
+        on_start=on_start,
+        store_event=should_store,
+    )
+    run.attempt_log_path(attempt).write_text(streamed.stderr, encoding="utf-8")
+    body = (
+        events_path.read_text(encoding="utf-8") if events_path.exists() else ""
+    )
     launch = Launch(
         attempt=attempt,
         alias=candidate.alias,
         cmd=tuple(cmd),
-        pid=None,
+        pid=streamed.pid,
         width_applied=bool(candidate.env),
         dropped_lone_override=dropped,
     )
-    return launch, captured
+    return launch, Captured(streamed.exit_code, body, streamed.stderr)

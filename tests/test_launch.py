@@ -12,7 +12,6 @@ from lane.launch import (
     assemble_env,
     build_command,
     launch_and_wait,
-    launch_detached,
     parse_dotenv,
     with_acceptance,
 )
@@ -172,7 +171,10 @@ def test_build_command_holds_required_flags(tmp_path: Path) -> None:
     assert "acceptEdits" in cmd
     assert "--add-dir" in cmd
     assert str(tmp_path) in cmd
-    assert "--output-format" in cmd and "json" in cmd
+    assert "--output-format" in cmd and "stream-json" in cmd
+    # Measured 2026-08-01 against claude 2.1.220: stream-json under --print
+    # refuses without --verbose. See ADR 0011.
+    assert "--verbose" in cmd
     assert "--no-session-persistence" in cmd
 
 
@@ -197,12 +199,18 @@ def test_no_acceptance_command_leaves_briefing_unchanged() -> None:
 # --- launches ----------------------------------------------------------------
 
 
-def test_detached_launch_returns_pid_and_writes_files(tmp_path: Path) -> None:
+def test_a_launch_writes_its_events_as_they_arrive(tmp_path: Path) -> None:
+    """ADR 0011. The transcript reaches disk while the Lane works, so a Run in
+    flight has something to state and a killed Driver leaves evidence."""
     host = FakeHost()
-    host.on_spawn("claude", '{"is_error": false}')
+    host.on_stream(
+        "claude",
+        '{"type": "system"}\n{"type": "assistant"}\n{"type": "result",'
+        ' "is_error": false}\n',
+    )
     profile = _profile(tmp_path)
     run = _run(host, tmp_path)
-    launch = launch_detached(
+    launch, _captured = launch_and_wait(
         host,
         run=run,
         attempt=1,
@@ -213,8 +221,30 @@ def test_detached_launch_returns_pid_and_writes_files(tmp_path: Path) -> None:
         process_env={},
     )
     assert isinstance(launch.pid, int)
-    assert run.attempt_json_path(1).read_text() == '{"is_error": false}'
+    lines = run.attempt_events_path(1).read_text().strip().splitlines()
+    assert len(lines) == 3, "one line per event, not one document"
     assert run.attempt_log_path(1).exists()
+
+
+def test_a_launch_reports_every_event_as_it_lands(tmp_path: Path) -> None:
+    host = FakeHost()
+    host.on_stream(
+        "claude", '{"type": "system"}\n{"type": "result", "is_error": false}\n'
+    )
+    seen: list[str] = []
+    run = _run(host, tmp_path)
+    launch_and_wait(
+        host,
+        run=run,
+        attempt=1,
+        profile=_profile(tmp_path),
+        candidate=_candidate(),
+        permission_mode="acceptEdits",
+        briefing="do the thing",
+        process_env={},
+        on_event=lambda event: seen.append(str(event.get("type"))),
+    )
+    assert seen == ["system", "result"]
 
 
 def test_wait_launch_returns_captured_output(tmp_path: Path) -> None:
@@ -234,17 +264,20 @@ def test_wait_launch_returns_captured_output(tmp_path: Path) -> None:
     )
     assert captured.ok
     assert "done" in captured.stdout
-    assert launch.pid is None
-    assert run.attempt_json_path(1).read_text() == captured.stdout
+    assert launch.pid is not None, (
+        "the streaming port reports the Lane's own pid, so `is the worker"
+        " alive` has an answer. See ADR 0011 and issue 01."
+    )
+    assert run.attempt_events_path(1).read_text() == captured.stdout
 
 
 def test_briefing_goes_on_stdin_not_in_argv(tmp_path: Path) -> None:
     host = FakeHost()
-    host.on_spawn("claude", "{}")
+    host.on_stream("claude", '{"type": "result", "is_error": false}\n')
     profile = _profile(tmp_path)
     run = _run(host, tmp_path)
     briefing = "a very private briefing with a secret token inside"
-    launch_detached(
+    launch_and_wait(
         host,
         run=run,
         attempt=1,
@@ -254,17 +287,17 @@ def test_briefing_goes_on_stdin_not_in_argv(tmp_path: Path) -> None:
         briefing=briefing,
         process_env={},
     )
-    record = host.last_spawn()
-    assert briefing in record.stdin
-    assert all(briefing not in part for part in record.cmd)
+    launched = [cmd for cmd in host.captured if cmd and cmd[0] == "claude"]
+    assert launched, "a Lane was launched"
+    assert all(briefing not in part for part in launched[-1])
 
 
 def test_no_credential_leaks_into_launch_repr_or_log(tmp_path: Path) -> None:
     host = FakeHost()
-    host.on_spawn("claude", "{}")
+    host.on_stream("claude", '{"type": "result", "is_error": false}\n')
     profile = _profile(tmp_path, f'ANTHROPIC_API_KEY="{FAKE_TOKEN}"\n')
     run = _run(host, tmp_path)
-    launch = launch_detached(
+    launch, _captured = launch_and_wait(
         host,
         run=run,
         attempt=1,
@@ -277,7 +310,7 @@ def test_no_credential_leaks_into_launch_repr_or_log(tmp_path: Path) -> None:
     assert FAKE_TOKEN not in repr(launch)
     assert FAKE_TOKEN not in str(launch.cmd)
     assert FAKE_TOKEN not in run.attempt_log_path(1).read_text()
-    assert FAKE_TOKEN not in run.attempt_json_path(1).read_text()
+    assert FAKE_TOKEN not in run.attempt_events_path(1).read_text()
 
 
 def test_a_lone_override_from_the_profile_is_reported_not_only_dropped(
@@ -298,7 +331,7 @@ def test_a_lone_override_from_the_profile_is_reported_not_only_dropped(
     assert "CLAUDE_CODE_MAX_CONTEXT_TOKENS" not in env
 
     run = _run(host, tmp_path)
-    result = launch_detached(
+    result, _captured = launch_and_wait(
         host,
         run=run,
         attempt=1,

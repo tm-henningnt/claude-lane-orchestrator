@@ -115,6 +115,17 @@ def build_parser() -> argparse.ArgumentParser:
             "tool_use or vision; overrides the Role"
         ),
     )
+    dispatch.add_argument(
+        "--require",
+        action="append",
+        metavar="PATH",
+        help=(
+            "a path this Dispatch cannot work without; repeatable. Resolved "
+            "against --cwd unless absolute, and checked before the Run is "
+            "created. A Briefing names its files and never carries them, so a "
+            "sandbox missing one produces a Lane that guesses"
+        ),
+    )
     dispatch.add_argument("--permission-mode", default="bypassPermissions")
     dispatch.add_argument("--profile")
     dispatch.add_argument(
@@ -142,7 +153,18 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     dispatch.add_argument("--allow-shared-cwd", action="store_true")
-    dispatch.add_argument("--max-attempts", type=int, default=3)
+    dispatch.add_argument(
+        "--max-attempts",
+        type=int,
+        default=None,
+        help=(
+            "the most Attempts this Dispatch may make. Omit it and the cap "
+            "covers the whole model chain, because no cap was intended. State "
+            "one below the chain length and it is honoured: capping Attempts "
+            "is a spend decision, and `lane` never overrides one. The Dispatch "
+            "then reports `chain_unreachable`"
+        ),
+    )
     dispatch.add_argument(
         "--accept-timeout", type=float, default=900.0, help="seconds"
     )

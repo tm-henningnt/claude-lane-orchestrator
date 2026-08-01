@@ -70,17 +70,42 @@ class Draw:
 
     A Run can draw on several Allowances, because the failover walk moves
     between Routes. So a draw is recorded per Attempt and never per Run.
+
+    `rate_is_list_price` decides whether this draw is a Billed Draw or a
+    Reference Burn, and Cost Basis does not: a `passthrough` Route can bill a
+    subscription. It is collapsed to a bool when the draw is recorded, because
+    a Route stating no rate is treated as spend at that moment. So `None` here
+    means only that an older build wrote the row, and such a draw is
+    unclassified rather than guessed at. See ADR 0013.
     """
 
     allowance: str
     at: float
+    cost_usd: float = 0.0
+    cost_basis: str | None = None
+    rate_is_list_price: bool | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        return {"allowance": self.allowance, "at": self.at}
+        return {
+            "allowance": self.allowance,
+            "at": self.at,
+            "cost_usd": self.cost_usd,
+            "cost_basis": self.cost_basis,
+            "rate_is_list_price": self.rate_is_list_price,
+        }
 
     @staticmethod
     def from_dict(body: dict[str, Any]) -> "Draw":
-        return Draw(allowance=str(body["allowance"]), at=float(body["at"]))
+        rate = body.get("rate_is_list_price")
+        return Draw(
+            allowance=str(body["allowance"]),
+            at=float(body["at"]),
+            cost_usd=float(body.get("cost_usd", 0.0)),
+            cost_basis=(
+                None if body.get("cost_basis") is None else str(body["cost_basis"])
+            ),
+            rate_is_list_price=None if rate is None else bool(rate),
+        )
 
 
 @dataclass(frozen=True)
@@ -226,12 +251,18 @@ def record_attempt_cost(
     *,
     allowance: str | None = None,
     at: float | None = None,
+    cost_basis: str | None = None,
+    rate_is_list_price: bool | None = None,
     state_root: Path | None = None,
 ) -> LedgerEntry:
     """Add one Attempt's `total_cost_usd` to a Run's accrued cost.
 
     Name the Allowance the Attempt drew on, and the time it drew, so a later
     Dispatch can count draws per credential. Omit both to record cost alone.
+
+    Name `cost_basis` and `rate_is_list_price` too, so the draw can later be
+    read as a Billed Draw or a Reference Burn. A caller that knows the Route
+    always knows both. See ADR 0013.
 
     Create the row when none exists. This ledger carries advice, and advice
     must never stop a Dispatch. A Run whose row was pruned, or which a
@@ -250,7 +281,15 @@ def record_attempt_cost(
             )
         draws = current.draws
         if allowance is not None and at is not None:
-            draws = draws + (Draw(allowance=allowance, at=at),)
+            draws = draws + (
+                Draw(
+                    allowance=allowance,
+                    at=at,
+                    cost_usd=cost_usd,
+                    cost_basis=cost_basis,
+                    rate_is_list_price=rate_is_list_price,
+                ),
+            )
         updated = replace(
             current, cost_usd=current.cost_usd + cost_usd, draws=draws
         )
@@ -258,6 +297,35 @@ def record_attempt_cost(
         return updated
 
     return _update(change, state_root)
+
+
+def mark_finished(run_id: str, *, state_root: Path | None = None) -> None:
+    """Stamp a Run's row `finished`, at the moment its walk writes a result.
+
+    Nothing decides on this field, which is how it stayed wrong: measured
+    2026-08-01, 35 of 111 rows read `running` and none of them was. The field
+    is read by a person and by the caller's own tooling, so a stored lie is a
+    lie downstream.
+
+    Two words only. `finished` and `abandoned` describe the Driver. The
+    outcome of the work is `status` in `result.json`, and this file never
+    copies it.
+
+    A row that no longer exists is not an error. Advice never raises, and a
+    pruned row must not break a walk that is finishing.
+    """
+    def change(entries: dict[str, LedgerEntry]) -> LedgerEntry | None:
+        current = entries.get(run_id)
+        if current is None:
+            return None
+        updated = replace(current, state=STATE_FINISHED)
+        entries[run_id] = updated
+        return updated
+
+    with _locked(state_root):
+        entries = load_ledger(state_root)
+        if change(entries) is not None:
+            _write_ledger(entries, state_root)
 
 
 def lanes_in_flight(host: Host, *, state_root: Path | None = None) -> int:
@@ -356,9 +424,78 @@ def mark_abandoned(
     return marked
 
 
-def session_spend(*, state_root: Path | None = None) -> float:
-    """Sum every recorded Attempt cost across the ledger."""
+def recorded_cost_total(*, state_root: Path | None = None) -> float:
+    """Sum every recorded Attempt cost, of every kind, across the ledger.
+
+    Warning: this is not money. It adds a Billed Draw to a Reference Burn, so
+    on a subscription night it states a four-figure total that nobody is
+    charged. It answers one question only: how much cost has this tool
+    recorded at all. Read `spend_report` for the question about money, and
+    never render this figure against a currency ceiling. See ADR 0013.
+
+    Named for what it is. It was `session_spend`, and a caller reading that
+    name had no way to learn the number was not money.
+    """
     return sum(entry.cost_usd for entry in load_ledger(state_root).values())
+
+
+def spend_report(*, state_root: Path | None = None) -> dict[str, Any]:
+    """Split every recorded draw into the two claims it can make.
+
+    A **Billed Draw** becomes an invoice: the Route stated a rate that is what
+    the vendor charges, or stated no rate at all, which is treated as spend.
+    Only this figure meets a currency ceiling.
+
+    A **Reference Burn** draws on an allowance already paid for. Its figure is
+    a burn rate, so it is reported per Allowance and per Cost Basis and is
+    never added to a Billed Draw.
+
+    An **unclassified** draw was written by a build that recorded neither
+    field. Nothing states which kind it was, so it is neither, and it stays out
+    of the ceiling: a ceiling bounds what is spent next, and a row that cannot
+    be classified cannot inform that.
+    """
+    billed = 0.0
+    burn = 0.0
+    unclassified = 0.0
+    by_allowance: dict[str, float] = {}
+    by_cost_basis: dict[str, float] = {}
+    for entry in load_ledger(state_root).values():
+        attributed = 0.0
+        for draw in entry.draws:
+            attributed += draw.cost_usd
+            if draw.rate_is_list_price is None:
+                unclassified += draw.cost_usd
+                continue
+            if not draw.rate_is_list_price:
+                billed += draw.cost_usd
+                continue
+            burn += draw.cost_usd
+            by_allowance[draw.allowance] = (
+                by_allowance.get(draw.allowance, 0.0) + draw.cost_usd
+            )
+            basis = draw.cost_basis or "unknown"
+            by_cost_basis[basis] = by_cost_basis.get(basis, 0.0) + draw.cost_usd
+        # Cost the draws do not account for. A row written before a draw
+        # carried its own cost holds the whole total here and nothing in its
+        # draws, and a cost recorded with no Allowance makes no draw at all.
+        # Either way the money exists and nothing states which kind it was, so
+        # it reads as unclassified. Reading it as zero would lose it.
+        unattributed = entry.cost_usd - attributed
+        if unattributed > 0:
+            unclassified += unattributed
+    return {
+        "billed_usd": billed,
+        "reference_burn_usd": burn,
+        "reference_burn_by_allowance": by_allowance,
+        "reference_burn_by_cost_basis": by_cost_basis,
+        "unclassified_usd": unclassified,
+        "advisory": (
+            "billed_usd is money. Every other figure here is a burn rate on an"
+            " allowance already paid for: rank on it, never sum it into an"
+            " invoice, and never add it to billed_usd."
+        ),
+    }
 
 
 def recent_median_cost(
@@ -368,6 +505,10 @@ def recent_median_cost(
 
     "Most recent" follows the run id's own sort order, since a run id is
     built from a sortable timestamp.
+
+    This mixes a Billed Draw with a Reference Burn, like `session_spend`. That
+    is sound for the one thing it feeds: an outlier ratio, whose other side is
+    the same mixture. It is not sound as money. See ADR 0013.
     """
     costed = sorted(
         (entry for entry in load_ledger(state_root).values() if entry.cost_usd > 0),
@@ -403,22 +544,50 @@ def build_advice(
             f"{soft_ceiling_lanes}"
         )
 
-    spend = session_spend(state_root=state_root)
-    advice.append(f"session spend so far: ${spend:.2f}")
-    if spend > soft_ceiling_session_usd:
+    # Money first, and money only. A Reference Burn never meets this ceiling:
+    # it draws on an allowance already paid for, so rendering it in dollars
+    # against a dollar limit reports an invoice nobody receives. See ADR 0013.
+    report = spend_report(state_root=state_root)
+    billed = float(report["billed_usd"])
+    advice.append(f"session billed so far: ${billed:.2f}")
+    if billed > soft_ceiling_session_usd:
         advice.append(
-            f"session spend ${spend:.2f} passes the soft ceiling of "
+            f"session billed ${billed:.2f} passes the soft ceiling of "
             f"${soft_ceiling_session_usd:.2f}"
         )
 
+    burn = float(report["reference_burn_usd"])
+    if burn:
+        by_allowance = report["reference_burn_by_allowance"]
+        assert isinstance(by_allowance, dict)
+        drawn = ", ".join(
+            f"{allowance} {amount:.2f}"
+            for allowance, amount in sorted(by_allowance.items())
+        )
+        advice.append(
+            f"reference burn (not a bill): {burn:.2f} across {drawn}"
+        )
+
+    unclassified = float(report["unclassified_usd"])
+    if unclassified:
+        advice.append(
+            f"{unclassified:.2f} of recorded cost is unclassified, from a Run"
+            " written before a draw stated its rate; it meets no ceiling"
+        )
+
+    # The outlier note is a ratio, not a ceiling, and both sides of it are the
+    # same mixture of Billed Draw and Reference Burn. So comparing them is
+    # ranking a burn against a burn, which ADR 0013 permits. It is rendered
+    # without a currency mark, because the figure is not money.
     if dispatch_cost_usd is not None:
         median = recent_median_cost(state_root=state_root)
         if median is not None and median > 0 and dispatch_cost_usd > (
             median * outlier_multiple
         ):
             advice.append(
-                f"this Dispatch cost ${dispatch_cost_usd:.2f}, "
-                f"{outlier_multiple:g}x the recent median of ${median:.2f}"
+                f"this Dispatch recorded {dispatch_cost_usd:.2f} of cost, "
+                f"{outlier_multiple:g}x the recent median of {median:.2f};"
+                " read the split above before reading that as money"
             )
 
     return advice

@@ -128,8 +128,37 @@ def test_a_real_dispatch_produces_a_whole_run_directory(
     # The Run directory holds the whole record.
     for name in ("meta.json", "briefing.md", "baseline.json", "result.json"):
         assert (run_dir / name).exists(), f"{name} is missing"
-    assert (run_dir / "attempt-01.json").exists(), "the Lane's own output"
+    events_file = run_dir / "attempt-01.jsonl"
+    assert events_file.exists(), "the Lane's own output"
     assert (run_dir / "attempt-01.record.json").exists(), "this tool's record"
+
+    # ADR 0011. The transcript is a stream, one JSON object per line, and its
+    # last event is the result document `classify` reads. Measured 2026-08-01
+    # against a real free Route: 29 events over five kinds.
+    events = [
+        json.loads(line)
+        for line in events_file.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert len(events) > 1, "a stream, not one buffered document"
+    assert events[-1]["type"] == "result"
+    assert all(
+        event.get("type") != "stream_event" for event in events
+    ), "a chunk event is consumed for the Progress Record and never stored"
+
+    # The Attempt is over, so the Run states its Result and not a Progress
+    # Record. Two truths is one too many.
+    assert not (run_dir / "progress.json").exists()
+
+    # ADR 0013. A draw is classified by what its rate claims, never by the
+    # figure the harness computed. Condition on the Route this Dispatch
+    # actually resolved, so the assertion holds whichever one Guidance offered.
+    spend = document["spend"]
+    if document["attempts"][0]["route"].get("rate_is_list_price"):
+        assert spend["billed_usd"] == 0.0, "a burn rate is never an invoice"
+        assert spend["reference_burn_usd"] >= 0.0
+    else:
+        assert spend["reference_burn_usd"] == 0.0
 
     # Judge the Artifact and the acceptance, never the Lane's text.
     assert document["attempts"], "at least one Attempt is recorded"

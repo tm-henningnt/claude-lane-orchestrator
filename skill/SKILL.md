@@ -114,9 +114,17 @@ nothing else changes the order.
 chose. `lane` checks Guidance still offers each Alias and that the Role permits
 each Cost Basis, then walks the chain.
 
-One named model that fails a guard refuses the whole Dispatch, naming the model.
-That is deliberate: a chain that silently shrank would make you read a walk over
-two Routes as a walk over three.
+A member splits by cause, and neither case is ever silent. A model Guidance no
+longer offers is **gone**: it is dropped, named in `chain_dropped`, and the walk
+continues on the rest. That is the event a chain exists for. A model the Role
+forbids, or one too narrow for the work, is **barred**: it refuses the whole
+Dispatch, naming the model. Routing around a Role invariant would hide that your
+own instruction was refused, and re-dispatching with a corrected chain costs
+nothing.
+
+Read `chain_unreachable` beside them. A chain longer than `--max-attempts` has
+members the walk can never reach. An unset cap covers the whole chain; a cap you
+stated is honoured, because capping Attempts is a spend decision.
 
 **A direct Lane.** A Profile whose `kind` is `direct` talks to one provider
 without the proxy. Guidance has never heard of its models, so `--model` is
@@ -454,6 +462,36 @@ Each Attempt also carries a `route` block: the Allowance it drew on,
 `allowance_source`, both rates, `rate_source`, `rate_is_list_price`, the score and
 `score_source`. Read it to attribute burn to a credential. A dollar total alone
 cannot tell you which allowance you drained.
+
+### `spend`: one figure is money, the rest are burn rates
+
+Read `billed_usd` for money, and nothing else. Every other figure in the block
+draws on an allowance already paid for: rank on it, and never add it to
+`billed_usd`. A night that drew only subscriptions reports `billed_usd: 0.00`
+however large the harness's own cost figure was.
+
+`unclassified_usd` is a Run recorded before a draw stated its rate. It is
+neither, and it meets no ceiling.
+
+### Model mode states what a Role would have chosen
+
+Against a proxy Profile, a Model-mode result carries `role_mode_would_choose`
+and `cheaper_recommendable_routes`. Naming a model bypasses the cheapest-first
+order Guidance publishes, so those fields state the alternative you skipped.
+
+They decide nothing: the Route you named is the Route that ran. Read them before
+you name a seat for work a free Route would have passed.
+
+### `lane status <id>`: figures, and no verdict
+
+While a Run is in flight, `lane status` reports `turns_so_far`,
+`last_activity_at`, `last_event_kind`, `driver_alive` and `worker_alive`.
+
+It never says stalled. `lane` cannot tell a wedged Lane from a model reading a
+large diff, so compare `last_activity_at` to a clock and decide yourself. An
+absent figure reads `unknown`, never `0`.
+
+Once a Result exists, `status` states the Result and no Progress Record.
 
 ### A `no_route` result asks you to replan, not to retry
 

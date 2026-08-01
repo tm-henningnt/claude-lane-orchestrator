@@ -71,9 +71,13 @@ class NoRoute(LaneError):
         accepted_cost_bases: tuple[str, ...] = (),
         offered_cost_bases: tuple[str, ...] = (),
         dropped: tuple[Candidate, ...] = (),
+        dropped_models: tuple["DroppedModel", ...] = (),
     ) -> None:
         super().__init__(message)
         self.filter_name = filter_name
+        # Named chain members the world took away before the refusal. A caller
+        # that named three models and lost all three must still learn which.
+        self.dropped_models = dropped_models
         self.accepted_cost_bases = accepted_cost_bases
         self.offered_cost_bases = offered_cost_bases
         # What the emptying filter threw away. A caller replanning needs to know
@@ -106,10 +110,46 @@ class NoRoute(LaneError):
             "dropped": [describe_candidate(c) for c in self.dropped],
             "withdrawn": list(self.withdrawn),
             "earliest_refill_at": refills[0] if refills else None,
+            "dropped_models": [entry.as_dict() for entry in self.dropped_models],
             "removed_last_run": list(self.removed_last_run),
             "guidance_warnings": list(self.warnings),
             "guidance_derived_at": self.derived_at,
         }
+
+
+# The one filter that means "the world changed", rather than "you may not have
+# this". A member failing it is a Gone Model: dropped, named and walked past. A
+# member failing anything else is a Barred Model and refuses the whole chain.
+# See ADR 0012 and the two entries in CONTEXT.md.
+GONE_FILTER = "model_not_offered"
+
+
+@dataclass(frozen=True)
+class DroppedModel:
+    """One member a chain could not build, and why."""
+
+    model_id: str
+    filter_name: str
+    detail: str
+
+    def as_dict(self) -> dict[str, str]:
+        return {
+            "model": self.model_id,
+            "filter": self.filter_name,
+            "detail": self.detail,
+        }
+
+
+@dataclass(frozen=True)
+class NamedChain:
+    """What a named chain resolved to: the survivors, and what was dropped.
+
+    `dropped` is never silent and never inferred. A caller reads it to learn
+    that the walk it is about to watch is shorter than the one it asked for.
+    """
+
+    candidates: list[Candidate]
+    dropped: tuple[DroppedModel, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -683,20 +723,27 @@ def candidates_for_named_models(
     answer: GuidanceAnswer | None,
     max_context: int | None = None,
     allowance: str | None = None,
-) -> list[Candidate]:
+) -> NamedChain:
     """Build the ordered Candidate list for the models the caller named.
 
     Model mode with failover. Keep the caller's order: it stated the failover
     order, and nothing here scores or re-sorts.
 
-    Warning: one named model that fails a guard refuses the whole Dispatch. A
-    caller that named three models and silently received two has lost the fact
-    it most needed, and would read a walk over two Routes as a walk over three.
-    So the refusal names the model and the guard that stopped it.
+    A member splits by cause. A **Gone Model** — one Guidance no longer offers
+    a callable Route for — is dropped, recorded in `dropped`, and the chain
+    walks on without it. A **Barred Model** — one a Role forbids, or one whose
+    own properties fail the work — refuses the whole Dispatch.
+
+    Warning: nothing here is ever dropped in silence. A caller that named three
+    models and silently received two has lost the fact it most needed, and
+    would read a walk over two Routes as a walk over three. That is what
+    `dropped` is for, and it is why a Barred Model still refuses: routing
+    around a Role invariant would hide that the Role refused the caller's own
+    instruction.
 
     Controlling which Allowance drains no longer costs failover. Before this,
     naming a model was the only way to choose the Allowance, and a named model
-    dispatched once. See ADR 0007.
+    dispatched once. See ADR 0007 and ADR 0012.
     """
     if not model_ids:
         raise NoRoute(
@@ -706,6 +753,7 @@ def candidates_for_named_models(
         )
     seen: set[str] = set()
     candidates: list[Candidate] = []
+    dropped: list[DroppedModel] = []
     for model_id in model_ids:
         if model_id in seen:
             raise NoRoute(
@@ -715,17 +763,40 @@ def candidates_for_named_models(
                 answer=answer,
             )
         seen.add(model_id)
-        candidates.append(
-            candidate_for_named_model(
-                model_id=model_id,
-                role=role,
-                profile=profile,
-                answer=answer,
-                max_context=max_context,
-                allowance=allowance,
+        try:
+            candidates.append(
+                candidate_for_named_model(
+                    model_id=model_id,
+                    role=role,
+                    profile=profile,
+                    answer=answer,
+                    max_context=max_context,
+                    allowance=allowance,
+                )
             )
+        except NoRoute as exc:
+            if exc.filter_name != GONE_FILTER:
+                # Barred. The Role forbids this model, or the model lacks a
+                # property the work needs. Both are deterministic, so the
+                # caller must learn its own instruction was refused.
+                raise
+            dropped.append(
+                DroppedModel(
+                    model_id=model_id,
+                    filter_name=exc.filter_name,
+                    detail=str(exc),
+                )
+            )
+
+    if not candidates:
+        raise NoRoute(
+            "no route: every model --model named is gone. "
+            + "; ".join(entry.detail for entry in dropped),
+            filter_name=GONE_FILTER,
+            answer=answer,
+            dropped_models=tuple(dropped),
         )
-    return candidates
+    return NamedChain(candidates=candidates, dropped=tuple(dropped))
 
 
 def _find_route(model_id: str, answer: GuidanceAnswer | None) -> Route | None:

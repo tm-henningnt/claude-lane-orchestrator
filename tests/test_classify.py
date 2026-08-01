@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from lane.classify import classify
+from lane.classify import REFUSAL_TAIL_CAP, classify, redact_secrets
 
 FIXTURES = Path(__file__).parent / "fixtures" / "lane"
 
@@ -50,14 +50,96 @@ def test_thrashing_is_named_from_the_result_text() -> None:
 def test_provider_refusal_quota() -> None:
     outcome = classify(_read("provider-refusal-quota.json"))
     assert outcome.klass == "provider_refusal"
-    assert outcome.detail == "quota"
+    assert outcome.detail.startswith("quota")
 
 
 def test_provider_refusal_context_is_distinguishable_from_quota() -> None:
     outcome = classify(_read("provider-refusal-context.json"))
     assert outcome.klass == "provider_refusal"
-    assert outcome.detail == "oversized request"
-    assert outcome.detail != "quota"
+    assert outcome.detail.startswith("oversized request")
+    assert not outcome.detail.startswith("quota")
+
+
+def test_invalid_model_name_reads_as_an_unknown_model() -> None:
+    """The proxy says `Invalid model name`, which matched nothing before.
+
+    Measured 2026-07-31: 10 Attempts refused this way and every one recorded
+    `api_error_status=400` alone.
+    """
+    outcome = classify(_read("provider-refusal-invalid-model.json"))
+    assert outcome.klass == "provider_refusal"
+    assert outcome.detail.startswith("unknown model")
+
+
+def test_a_refusal_carries_the_providers_own_words() -> None:
+    """A marker enriches the detail. It never replaces it."""
+    outcome = classify(_read("provider-refusal-invalid-model.json"))
+    assert "Invalid model name" in outcome.detail
+    assert "claude-provider-b-model-2" in outcome.detail
+
+
+def test_an_unmatched_refusal_still_carries_the_providers_words() -> None:
+    """The case that lost the evidence: no marker matched, so nothing was kept."""
+    outcome = classify(_read("provider-refusal-unnamed.json"))
+    assert outcome.klass == "provider_refusal"
+    assert outcome.detail.startswith("api_error_status=502")
+    assert "upstream connect error" in outcome.detail
+
+
+def test_a_refusal_tail_is_capped() -> None:
+    """A provider can answer with a whole HTML page. The detail is bounded."""
+    document = json.loads(_read("provider-refusal-unnamed.json"))
+    document["result"] = "x" * 5_000
+    outcome = classify(json.dumps(document))
+    assert outcome.klass == "provider_refusal"
+    assert len(outcome.detail) < 5_000
+    assert len(outcome.detail) <= REFUSAL_TAIL_CAP + 64
+
+
+def test_a_stream_classifies_from_its_final_result_event() -> None:
+    """ADR 0011. A Lane's output is now one JSON event per line."""
+    result = json.loads(_read("success.json"))
+    stream = "\n".join(
+        [
+            json.dumps({"type": "system", "subtype": "init"}),
+            json.dumps({"type": "assistant", "message": {"role": "assistant"}}),
+            json.dumps(result),
+        ]
+    )
+    outcome = classify(stream)
+    assert outcome.klass == "ok"
+    assert outcome.num_turns == 14
+    assert outcome.context_window_seen == 1_000_000
+
+
+def test_a_truncated_stream_is_a_failed_launch_and_never_a_success() -> None:
+    """The killed-mid-flight case, which the buffered port never produced.
+
+    A Driver killed part way through leaves a file whose result event never
+    arrived. Reading that as success would report work nobody did.
+    """
+    stream = (
+        json.dumps({"type": "system", "subtype": "init"})
+        + "\n"
+        + json.dumps({"type": "assistant", "message": {"role": "assistant"}})
+        + "\n"
+        + '{"type": "resu'
+    )
+    outcome = classify(stream)
+    assert outcome.klass == "launch_failed"
+    assert outcome.is_error is None
+
+
+def test_a_stream_that_never_reached_a_result_is_a_failed_launch() -> None:
+    stream = json.dumps({"type": "system", "subtype": "init"})
+    assert classify(stream).klass == "launch_failed"
+
+
+def test_a_refusal_with_no_text_states_the_status_alone() -> None:
+    document = json.loads(_read("provider-refusal-unnamed.json"))
+    document["result"] = ""
+    outcome = classify(json.dumps(document))
+    assert outcome.detail == "api_error_status=502"
 
 
 def test_cold_result_classifies_despite_a_clean_exit() -> None:
@@ -186,3 +268,27 @@ def test_an_unnamed_error_is_never_read_as_success() -> None:
     assert outcome.klass != "ok"
     assert outcome.klass == "provider_refusal"
     assert outcome.is_error is True
+
+
+def test_a_credential_in_a_provider_body_is_redacted() -> None:
+    """A provider can echo the request that failed, and the detail travels
+    into every Attempt record. A credential written there is disclosed."""
+    document = json.loads(_read("provider-refusal-unnamed.json"))
+    document["result"] = (
+        "API Error: 401 upstream rejected "
+        "Authorization: Bearer sk-ant-notarealkey0123456789abcdef "
+        "for api_key=sk-notarealkey9876543210fedcba"
+    )
+
+    detail = classify(json.dumps(document)).detail
+
+    assert "sk-ant-notarealkey0123456789abcdef" not in detail
+    assert "sk-notarealkey9876543210fedcba" not in detail
+    assert "[redacted]" in detail
+    assert "401" in detail, "the diagnosis survives the redaction"
+
+
+def test_redaction_leaves_ordinary_provider_text_alone() -> None:
+    text = "Invalid model name passed in model=claude-provider-b-model-2."
+
+    assert redact_secrets(text) == text

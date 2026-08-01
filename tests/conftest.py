@@ -14,9 +14,28 @@ from typing import Any, Callable
 
 import pytest
 
-from lane.host import Captured
+from lane.host import Captured, Streamed
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _as_event_lines(body: str) -> list[str]:
+    """Read a recorded transcript as the lines a stream would emit.
+
+    A fixture holding one pretty-printed result document replays as a single
+    compact event, so a test written against `--output-format json` still
+    describes the same Lane. Anything else replays line by line.
+    """
+    text = body.strip()
+    if not text:
+        return []
+    try:
+        loaded = json.loads(text)
+    except json.JSONDecodeError:
+        return [line for line in text.splitlines() if line.strip()]
+    if isinstance(loaded, dict):
+        return [json.dumps(loaded)]
+    return [line for line in text.splitlines() if line.strip()]
 
 
 @dataclass
@@ -37,6 +56,8 @@ class FakeHost:
     responses: list[tuple[str, Captured]] = field(default_factory=list)
     # What a spawned Lane writes to its stdout file, per matched command.
     spawn_output: list[tuple[str, str]] = field(default_factory=list)
+    # A multi-line event stream, per matched command, for the streaming port.
+    stream_output: list[tuple[str, str]] = field(default_factory=list)
     clock: float = 1_800_000_000.0
     suffixes: list[str] = field(default_factory=lambda: ["aaaaaa"])
     alive_pids: set[int] = field(default_factory=set)
@@ -65,6 +86,11 @@ class FakeHost:
         self.spawn_output.append((pattern, stdout))
         return self
 
+    def on_stream(self, pattern: str, events: str) -> FakeHost:
+        """Register a multi-line JSONL body for the streaming port."""
+        self.stream_output.append((pattern, events))
+        return self
+
     def capture(
         self,
         cmd: list[str],
@@ -81,6 +107,68 @@ class FakeHost:
             if pattern in joined:
                 return result
         return Captured(0, "", "")
+
+    def stream(
+        self,
+        cmd: list[str],
+        *,
+        env: dict[str, str] | None = None,
+        cwd: Path | None = None,
+        stdin: str | None = None,
+        timeout: float | None = None,
+        events_path: Path,
+        on_event: Callable[[dict[str, Any]], None] | None = None,
+        on_start: Callable[[int], None] | None = None,
+        store_event: Callable[[dict[str, Any]], bool] | None = None,
+    ) -> Streamed:
+        """Replay a recorded transcript through the streaming port.
+
+        A response registered with `on` or `on_ok` holds one JSON result
+        document, the shape `--output-format json` returned. Replay it as a
+        one-event stream so a test written for the old port still describes
+        the same Lane. Register a multi-line body with `on_stream` to drive
+        the event-by-event path.
+        """
+        self.captured.append(list(cmd))
+        self.captured_env.append(dict(env or {}))
+        joined = " ".join(cmd)
+
+        body: str | None = None
+        for pattern, text in self.stream_output:
+            if pattern in joined:
+                body = text
+                break
+        exit_code = 0
+        if body is None:
+            for pattern, result in self.responses:
+                if pattern in joined:
+                    body = result.stdout.strip()
+                    exit_code = result.exit_code
+                    break
+        lines = _as_event_lines(body or "")
+
+        pid = self._next_pid
+        self._next_pid += 1
+        self.alive_pids.add(pid)
+        if on_start is not None:
+            on_start(pid)
+
+        events_path.parent.mkdir(parents=True, exist_ok=True)
+        seen = 0
+        with events_path.open("w", encoding="utf-8") as sink:
+            for line in lines:
+                try:
+                    loaded = json.loads(line)
+                except json.JSONDecodeError:
+                    loaded = None
+                event = loaded if isinstance(loaded, dict) else None
+                if event is None or store_event is None or store_event(event):
+                    sink.write(line + "\n")
+                if event is not None:
+                    seen += 1
+                    if on_event is not None:
+                        on_event(event)
+        return Streamed(exit_code, "", pid, seen)
 
     def spawn_detached(
         self,

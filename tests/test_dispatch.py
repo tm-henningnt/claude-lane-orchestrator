@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from lane import dispatch, guidance, ledger, runs, selection
+from lane import config, dispatch, guidance, ledger, progress, runs, selection
 from lane.config import Role, load_roles, resolve_role
 from tests.conftest import (
     FakeHost,
@@ -69,6 +69,7 @@ def _args(tmp_path: Path, config_dir: Path, brief: Path, **over: object) -> argp
         "max_attempts": 3,
         "accept_timeout": 30.0,
         "lane_timeout": None,
+        "require": None,
     }
     base.update(over)
     return argparse.Namespace(**base)
@@ -338,6 +339,7 @@ def test_a_supervisor_records_a_fault_instead_of_losing_the_run(
             concurrency_caps=None,
             requires_capabilities=None,
             fair_use_allowances=None,
+            require=None,
             roles_path=str(args.roles),
             profiles_path=str(args.profiles),
         ).as_dict(),
@@ -499,7 +501,351 @@ def test_a_dry_run_reports_no_route_instead_of_raising(
     assert document["no_route"]["filter"] == "allowance"
 
 
+# --- a Dispatch verifies its required inputs --------------------------------
+
+
+def test_a_missing_required_input_refuses_before_a_run_exists(
+    wired: tuple[FakeHost, argparse.Namespace, Path], config_dir: Path
+) -> None:
+    """A Briefing names its files and never carries them, so a sandbox that
+    holds none of them produces a Lane that works from its own guesses."""
+    host, args, work = wired
+    host.on_ok("claude -p", fixture_text("lane/success.json"))
+    args = _args(
+        args.cwd.parent,
+        config_dir,
+        Path(args.brief),
+        cwd=work,
+        require=["inputs/report.md", "inputs/data.csv"],
+    )
+
+    with pytest.raises(config.ConfigError) as caught:
+        dispatch.run_dispatch(args, host, _role(config_dir))
+
+    message = str(caught.value)
+    assert "inputs/report.md" in message
+    assert "inputs/data.csv" in message, "every missing path is named, not the first"
+    assert not list((runs.runs_root()).glob("2*")), "no Run was written"
+    assert ledger.load_ledger() == {}, "no ledger row was written"
+    assert not host.captured, "no Lane was launched"
+
+
+def test_a_present_required_input_permits_the_dispatch(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    host, args, work = wired
+    host.on_ok("claude -p", fixture_text("lane/success.json"))
+    (work / "inputs").mkdir()
+    (work / "inputs" / "report.md").write_text("", encoding="utf-8")
+    args = _args(
+        args.cwd.parent,
+        config_dir,
+        Path(args.brief),
+        cwd=work,
+        require=["inputs/report.md"],
+    )
+
+    assert dispatch.run_dispatch(args, host, _role(config_dir)) == 0
+
+    document = json.loads(capsys.readouterr().out)
+    assert document["status"] == "ok"
+    run = runs.load_run(document["run_id"])
+    meta = json.loads(run.meta_path.read_text(encoding="utf-8"))
+    assert meta["options"]["require"] == ["inputs/report.md"]
+
+
+def test_an_empty_required_input_still_passes(
+    wired: tuple[FakeHost, argparse.Namespace, Path], config_dir: Path
+) -> None:
+    """`lane` checks presence, not content. Judging content is the acceptance
+    command's job."""
+    host, args, work = wired
+    host.on_ok("claude -p", fixture_text("lane/success.json"))
+    (work / "empty.md").write_text("", encoding="utf-8")
+    args = _args(
+        args.cwd.parent, config_dir, Path(args.brief), cwd=work, require=["empty.md"]
+    )
+
+    assert dispatch.run_dispatch(args, host, _role(config_dir)) == 0
+
+
+def test_a_dry_run_checks_the_required_inputs_too(
+    wired: tuple[FakeHost, argparse.Namespace, Path], config_dir: Path
+) -> None:
+    """A dry run is what a caller runs before a fan-out, so it must catch this."""
+    host, args, work = wired
+    args = _args(
+        args.cwd.parent,
+        config_dir,
+        Path(args.brief),
+        cwd=work,
+        dry_run=True,
+        require=["nowhere.md"],
+    )
+
+    with pytest.raises(config.ConfigError) as caught:
+        dispatch.run_dispatch(args, host, _role(config_dir))
+
+    assert "nowhere.md" in str(caught.value)
+
+
+# --- the ledger states a terminal state -------------------------------------
+
+
+def test_a_successful_walk_stamps_the_ledger_finished(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Regression. The success path never stamped, so a finished Run read
+    `running` for ever. Measured 2026-08-01: 35 of 111 rows, none of them
+    running."""
+    host, args, _work = wired
+    host.on_ok("claude -p", fixture_text("lane/success.json"))
+
+    dispatch.run_dispatch(args, host, _role(config_dir))
+
+    run_id = json.loads(capsys.readouterr().out)["run_id"]
+    assert ledger.load_ledger()[run_id].state == ledger.STATE_FINISHED
+
+
+def test_a_no_route_walk_stamps_the_ledger_finished(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    host, args, _work = wired
+    args = _args(
+        args.cwd.parent,
+        config_dir,
+        Path(args.brief),
+        role="bulk",
+        allowance="a-provider-nothing-serves",
+    )
+
+    dispatch.run_dispatch(args, host, _role(config_dir, "bulk"))
+
+    document = json.loads(capsys.readouterr().out)
+    assert document["status"] == "no_route"
+    assert ledger.load_ledger()[document["run_id"]].state == ledger.STATE_FINISHED
+
+
+def test_a_walk_that_faulted_stamps_the_ledger_finished(
+    wired: tuple[FakeHost, argparse.Namespace, Path], config_dir: Path
+) -> None:
+    """A Driver that recorded a fault is finished, not still running."""
+    host, args, _work = wired
+    run = runs.create_run(
+        host,
+        role="bulk",
+        cwd=args.cwd,
+        profile="proxy",
+        briefing="do the thing",
+        options={"max_attempts": 1},
+    )
+    ledger.record_run(run, pid=None)
+
+    dispatch._write_failure(run, RuntimeError("the walk broke"))
+
+    assert ledger.load_ledger()[run.run_id].state == ledger.STATE_FINISHED
+
+
 # --- the model chain, end to end ------------------------------------------
+
+
+# --- Model mode reports what a Role would have chosen -----------------------
+
+
+def test_model_mode_reports_the_route_a_role_would_have_picked(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Measured 2026-08-01: 103 of 111 Dispatches used Model mode, so the
+    cheapest-first order Guidance publishes was bypassed on 93% of the work,
+    and nothing in the output ever said so."""
+    host, args, work = wired
+    answer = guidance.parse_guidance(fixture_json("guidance-coding.json"))
+    named = [r.alias for r in answer.routes if r.cost_basis == "free"][-1]
+    host.on_ok("claude", fixture_text("lane/success.json"))
+    args = _args(
+        args.cwd.parent,
+        config_dir,
+        Path(args.brief),
+        role="bulk",
+        cwd=work,
+        model=named,
+    )
+
+    dispatch.run_dispatch(args, host, _role(config_dir, "bulk"))
+
+    document = json.loads(capsys.readouterr().out)
+    assert document["role_mode_would_choose"]["alias"]
+    assert isinstance(document["cheaper_recommendable_routes"], int)
+
+
+def test_the_comparison_changes_nothing_about_the_route_used(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """It reports. It never re-sorts, refuses or substitutes. ADR 0007."""
+    host, args, work = wired
+    answer = guidance.parse_guidance(fixture_json("guidance-coding.json"))
+    named = [r.alias for r in answer.routes if r.cost_basis == "free"][-1]
+    host.on_ok("claude", fixture_text("lane/success.json"))
+    args = _args(
+        args.cwd.parent,
+        config_dir,
+        Path(args.brief),
+        role="bulk",
+        cwd=work,
+        model=named,
+    )
+
+    dispatch.run_dispatch(args, host, _role(config_dir, "bulk"))
+
+    capsys.readouterr()
+    launched = [
+        cmd[cmd.index("--model") + 1]
+        for cmd in host.captured
+        if cmd and cmd[0] == "claude"
+    ]
+    assert launched == [named], "the caller named it, so the caller keeps it"
+
+
+def test_role_mode_states_no_comparison(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Role mode already picked cheapest-first. There is nothing to compare."""
+    host, args, _work = wired
+    host.on_ok("claude -p", fixture_text("lane/success.json"))
+
+    dispatch.run_dispatch(args, host, _role(config_dir))
+
+    document = json.loads(capsys.readouterr().out)
+    assert "role_mode_would_choose" not in document
+
+
+def test_an_unstated_cap_covers_the_whole_chain() -> None:
+    """No cap was stated, so no cap was intended."""
+    assert dispatch.resolve_max_attempts(None, ["a", "b", "c", "d"]) == 4
+    assert dispatch.resolve_max_attempts(None, ["a"]) == 3
+    assert dispatch.resolve_max_attempts(None, None) == 3
+
+
+def test_a_stated_cap_is_never_raised() -> None:
+    """Capping Attempts is a spend decision. ADR 0006 forbids overriding one."""
+    assert dispatch.resolve_max_attempts(1, ["a", "b", "c"]) == 1
+
+
+def test_a_chain_longer_than_its_cap_is_counted() -> None:
+    assert dispatch.unreachable_chain_members(3, 1) == 2
+    assert dispatch.unreachable_chain_members(2, 3) == 0
+
+
+def test_a_dispatch_reports_its_unreachable_chain_members(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Measured 2026-07-31: three Dispatches named a 2-model chain under
+    `--max-attempts 1`, and nothing said the fallback was a dead letter."""
+    host, args, work = wired
+    answer = guidance.parse_guidance(fixture_json("guidance-coding.json"))
+    free = [r.alias for r in answer.routes if r.cost_basis == "free"][:2]
+    host.on_ok("claude", fixture_text("lane/success.json"))
+    args = _args(
+        args.cwd.parent,
+        config_dir,
+        Path(args.brief),
+        role="bulk",
+        cwd=work,
+        model=",".join(free),
+        max_attempts=1,
+    )
+
+    dispatch.run_dispatch(args, host, _role(config_dir, "bulk"))
+
+    document = json.loads(capsys.readouterr().out)
+    assert document["chain_unreachable"] == 1
+
+
+def test_a_gone_first_model_does_not_kill_the_chain(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The reported incident, end to end.
+
+    Run `…-ja8po2` named two models, the first was withdrawn, and the Dispatch
+    ended `no_route` with the fallback untried. See ADR 0012.
+    """
+    host, args, work = wired
+    answer = guidance.parse_guidance(fixture_json("guidance-coding.json"))
+    served = next(r.alias for r in answer.routes if r.cost_basis == "free")
+    host.on_ok("claude", fixture_text("lane/success.json"))
+    args = _args(
+        args.cwd.parent,
+        config_dir,
+        Path(args.brief),
+        role="bulk",
+        cwd=work,
+        model=f"withdrawn-overnight,{served}",
+        max_attempts=2,
+    )
+
+    assert dispatch.run_dispatch(args, host, _role(config_dir, "bulk")) == 0
+
+    document = json.loads(capsys.readouterr().out)
+    assert document["status"] == "ok", "the surviving member did the work"
+    assert [d["model"] for d in document["chain_dropped"]] == [
+        "withdrawn-overnight"
+    ]
+    assert document["chain_dropped"][0]["filter"] == "model_not_offered"
+    tried = [
+        cmd[cmd.index("--model") + 1]
+        for cmd in host.captured
+        if cmd and cmd[0] == "claude"
+    ]
+    assert tried == [served]
+
+
+def test_a_barred_model_in_a_chain_still_refuses_the_dispatch(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A Role invariant is never routed around. See ADR 0012."""
+    host, args, work = wired
+    answer = guidance.parse_guidance(fixture_json("guidance-coding.json"))
+    free = next(r.alias for r in answer.routes if r.cost_basis == "free")
+    paid = next(
+        (r.alias for r in answer.routes if r.cost_basis == "metered"), None
+    )
+    assert paid is not None, "the fixture must offer a Route the Role bars"
+    args = _args(
+        args.cwd.parent,
+        config_dir,
+        Path(args.brief),
+        role="bulk",
+        cwd=work,
+        model=f"{paid},{free}",
+        max_attempts=2,
+    )
+
+    assert dispatch.run_dispatch(args, host, _role(config_dir, "bulk")) == 0
+
+    document = json.loads(capsys.readouterr().out)
+    assert document["status"] == "no_route"
+    assert document["no_route"]["filter"] == "cost_basis"
+    assert not [cmd for cmd in host.captured if cmd and cmd[0] == "claude"], (
+        "no Lane was launched"
+    )
 
 
 def test_a_named_chain_advances_on_a_refusal(
@@ -734,3 +1080,88 @@ def test_the_dry_run_document_carries_the_headroom_advisory(
     assert document["headroom_advisory"] == dispatch.HEADROOM_ADVISORY
     assert "cap_counts_this_tool_only" in document
     assert document["allowances"], "the rollup keys are exercised elsewhere"
+
+
+# --- a Run in flight states its Progress ------------------------------------
+
+
+def test_status_reports_the_progress_record_while_a_run_is_in_flight(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The orchestrator hand-rolled a stall watcher because nothing was
+    queryable. These are the figures that delete it."""
+    from lane.report import report_run
+
+    host, args, _work = wired
+    run = runs.create_run(
+        host,
+        role="bulk",
+        cwd=args.cwd,
+        profile="proxy",
+        briefing="do the thing",
+        options={},
+    )
+    runs.record_driver_pid(run, 4321)
+    runs.record_worker_pid(run, 5555)
+    host.alive_pids.update({4321, 5555})
+    writer = progress.ProgressWriter(run, host, 1, interval=0.0)
+    writer.on_event({"type": "assistant"})
+    writer.on_event({"type": "assistant"})
+
+    report_run(argparse.Namespace(run_id=run.run_id, format="json"), host)
+
+    document = json.loads(capsys.readouterr().out)
+    assert document["status"] == "running"
+    assert document["driver_alive"] is True
+    assert document["worker_alive"] is True
+    assert document["progress"]["turns_so_far"] == 2
+    assert document["progress"]["last_activity_at"] is not None
+
+
+def test_status_states_no_progress_once_a_result_exists(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A finished Run has one truth. A stale record must not become a second."""
+    from lane.report import report_run
+
+    host, args, _work = wired
+    run = runs.create_run(
+        host,
+        role="bulk",
+        cwd=args.cwd,
+        profile="proxy",
+        briefing="do the thing",
+        options={},
+    )
+    progress.ProgressWriter(run, host, 1, interval=0.0).on_event(
+        {"type": "assistant"}
+    )
+    run.result_path.write_text(
+        json.dumps({"run_id": run.run_id, "status": "ok"}), encoding="utf-8"
+    )
+
+    report_run(argparse.Namespace(run_id=run.run_id, format="json"), host)
+
+    document = json.loads(capsys.readouterr().out)
+    assert document == {"run_id": run.run_id, "status": "ok"}
+    assert "progress" not in document
+
+
+def test_a_walk_clears_the_progress_record_when_the_attempt_ends(
+    wired: tuple[FakeHost, argparse.Namespace, Path],
+    config_dir: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    host, args, _work = wired
+    host.on_ok("claude -p", fixture_text("lane/success.json"))
+
+    dispatch.run_dispatch(args, host, _role(config_dir))
+
+    run = runs.load_run(json.loads(capsys.readouterr().out)["run_id"])
+    assert progress.read_progress(run) is None
+    meta = json.loads(run.meta_path.read_text(encoding="utf-8"))
+    assert meta["worker_pid"] is None, "the Attempt is over, so the pid is gone"

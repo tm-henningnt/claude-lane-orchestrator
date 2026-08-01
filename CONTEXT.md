@@ -126,6 +126,24 @@ Allowance's, because a Route capped inside a Sub-allowance reports the worse
 of the two windows. See ADR 0009.
 _Avoid_: quota, budget, remaining, capacity, usage
 
+**Billed Draw**:
+A draw that becomes an invoice. A Route states it through
+`rate_is_list_price: false`, which claims the rate is what the vendor
+charges. Only a Billed Draw is money, so only a Billed Draw is compared
+against a spend ceiling. A Route stating no rate counts as one, because
+an unstated cost is treated as spend.
+_Avoid_: cost, spend, charge
+
+**Reference Burn**:
+A draw against an allowance already paid for. A Route states it through
+`rate_is_list_price: true`, so its figure is a burn rate and never a bill.
+Report it per Allowance and per Cost Basis, in the units it arrived in.
+Never add a Reference Burn to a Billed Draw. Never render one against a
+currency ceiling. A subscription night reads as a four-figure invoice
+that way. Cost Basis cannot tell the two apart, because a `passthrough`
+Route can bill a subscription too.
+_Avoid_: cost, spend, notional cost, list price
+
 **Wide Alias**:
 The Alias that yields a model's full context window in a name-reading
 harness. Guidance names it per Route in the `wide_alias` field. Distinct
@@ -164,6 +182,22 @@ because there is nothing to filter; a Dispatch simply resolves to a different
 Route. That is safe for the Dispatch and invisible to the plan behind it.
 _Avoid_: removed entitlement, dead route, disabled model
 
+**Gone Model**:
+A model a caller named that Guidance no longer offers a callable Route
+for. The world changed under the Dispatch: the Route withdrew, or the
+proxy stopped serving the Alias. A named chain drops a Gone Model, names
+the drop, and walks the rest, because a Gone Model is the event a chain
+exists for.
+_Avoid_: missing model, dead model, unavailable
+
+**Barred Model**:
+A model a caller named that a Role or the model's own properties refuse:
+the Cost Basis, a fair-use Allowance, an excluded Allowance, a missing
+capability, too narrow a window. A named chain refuses whole on a Barred
+Model. Nothing changed under the Dispatch; the caller asked for something
+it may not have, and routing around a Role invariant would hide that.
+_Avoid_: rejected model, forbidden model, filtered
+
 **Cold Result**:
 A Result returned fast with no tool calls. It means the Dispatch did not
 do the work, whatever the text claims. Re-dispatch with an explicit
@@ -186,6 +220,26 @@ only when the first failed and wrote nothing. Each Attempt resolves its
 own Alias and its own environment, because a later Route can differ in
 width from an earlier one.
 _Avoid_: retry, try, invocation
+
+**Driver**:
+The process that runs the Attempt walk for one Run. A Dispatch that waits
+is its own Driver. A detached Dispatch spawns one and returns. A Run is in
+flight while its Driver lives, so a Run records the Driver's pid whichever
+way it was started.
+
+Two names predate this word and keep it: the `lane supervise` subcommand, and
+the `supervisor.log` file a spawned Driver writes. Both are proper nouns for a
+command and a file. Use "Driver" for the concept everywhere else.
+_Avoid_: supervisor, parent, runner
+
+**Progress Record**:
+What a Run states about an Attempt still in flight: the turns so far, the
+time of the last event, and the worker's pid. It is derived from the
+Lane's own event stream and is disposable. It is never evidence, and a
+reader ignores it once the Result exists. `lane` states these figures and
+rules on none of them: whether a silent Lane is stalled or thinking is the
+caller's judgement, as it is for a Reading.
+_Avoid_: heartbeat, status, liveness, health
 
 **Baseline**:
 The git state recorded before a Lane starts: the HEAD commit and the

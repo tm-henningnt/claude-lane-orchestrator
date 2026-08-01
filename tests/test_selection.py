@@ -754,29 +754,82 @@ def test_a_named_model_on_an_excluded_allowance_is_refused() -> None:
 
 def test_a_named_chain_keeps_the_callers_order() -> None:
     answer = _two_allowances()
-    candidates = candidates_for_named_models(
+    chain = candidates_for_named_models(
         model_ids=["route-on-b", "route-on-a"],
         role=_role_with(("free",)),
         profile=Profile(name="lane-proxy", path=Path("/tmp/x")),
         answer=answer,
     )
-    assert [c.alias for c in candidates] == ["route-on-b", "route-on-a"], (
+    assert [c.alias for c in chain.candidates] == ["route-on-b", "route-on-a"], (
         "the caller stated the failover order; nothing here re-sorts it"
     )
+    assert chain.dropped == ()
 
 
-def test_one_bad_member_refuses_the_whole_chain() -> None:
-    """A caller that named three models and got two has lost what it needed."""
+def test_a_gone_member_is_dropped_and_the_chain_walks_on() -> None:
+    """The reported incident, in one call.
+
+    Measured 2026-07-31, run `…-ja8po2`: a two-model chain resolved `no_route`
+    on the first member with 79 Routes on offer, and the fallback was never
+    built. A withdrawn model is the event a chain exists for. See ADR 0012.
+    """
+    answer = _two_allowances()
+    chain = candidates_for_named_models(
+        model_ids=["never-served", "route-on-a"],
+        role=_role_with(("free",)),
+        profile=Profile(name="lane-proxy", path=Path("/tmp/x")),
+        answer=answer,
+    )
+    assert [c.alias for c in chain.candidates] == ["route-on-a"]
+    assert [d.model_id for d in chain.dropped] == ["never-served"]
+    assert chain.dropped[0].filter_name == "model_not_offered"
+
+
+def test_a_dropped_member_is_never_silent() -> None:
+    """The rule ADR 0007 was protecting: a caller that named three models and
+    silently received two has lost the fact it most needed."""
+    answer = _two_allowances()
+    chain = candidates_for_named_models(
+        model_ids=["route-on-a", "never-served"],
+        role=_role_with(("free",)),
+        profile=Profile(name="lane-proxy", path=Path("/tmp/x")),
+        answer=answer,
+    )
+    assert len(chain.dropped) == 1
+    assert "never-served" in chain.dropped[0].detail
+
+
+def test_a_chain_of_only_gone_members_refuses() -> None:
     answer = _two_allowances()
     with pytest.raises(NoRoute) as caught:
         candidates_for_named_models(
-            model_ids=["route-on-a", "never-served"],
+            model_ids=["never-served", "also-never-served"],
             role=_role_with(("free",)),
             profile=Profile(name="lane-proxy", path=Path("/tmp/x")),
             answer=answer,
         )
+    detail = caught.value.as_dict()
+    assert detail["filter"] == "model_not_offered"
     assert "never-served" in str(caught.value)
-    assert caught.value.as_dict()["filter"] == "model_not_offered"
+    assert "also-never-served" in str(caught.value)
+
+
+def test_a_barred_member_still_refuses_the_whole_chain() -> None:
+    """A Role invariant is never routed around, however many models are named.
+
+    The model is served and callable. The Role may not spend on it, which is a
+    deterministic fact, so re-dispatching with a corrected chain costs nothing.
+    See ADR 0012.
+    """
+    answer = _two_allowances()
+    with pytest.raises(NoRoute) as caught:
+        candidates_for_named_models(
+            model_ids=["route-on-a", "route-on-b"],
+            role=_role_with(("free",), exclude_allowances=("provider:provider-b",)),
+            profile=Profile(name="lane-proxy", path=Path("/tmp/x")),
+            answer=answer,
+        )
+    assert caught.value.as_dict()["filter"] == "allowance_excluded"
 
 
 def test_a_repeated_model_is_refused() -> None:
@@ -1338,3 +1391,64 @@ def test_the_coarse_key_warning_fires_only_where_the_key_is_coarse() -> None:
     assert "provider_id names a provider" in str(coarse.value), (
         "an older proxy still publishes no key, and the fallback must say so"
     )
+
+
+def test_a_chain_re_derives_when_a_gone_member_returns() -> None:
+    """Selection runs per Attempt, so a drop is never permanent.
+
+    A model Gone at Attempt 1 and offered again at Attempt 2 is back in the
+    chain, because nothing caches the earlier answer.
+    """
+    role = _role_with(("free",))
+    profile = Profile(name="lane-proxy", path=Path("/tmp/x"))
+
+    first = candidates_for_named_models(
+        model_ids=["route-on-b", "route-on-a"],
+        role=role,
+        profile=profile,
+        answer=_two_allowances(),
+    )
+    assert [c.alias for c in first.candidates] == ["route-on-b", "route-on-a"]
+
+    # The world changes: `route-on-b` is no longer offered.
+    without_b = parse_guidance(
+        guidance_document(
+            [guidance_row("model-a", [guidance_route("route-on-a", "provider-a")])]
+        )
+    )
+    second = candidates_for_named_models(
+        model_ids=["route-on-b", "route-on-a"],
+        role=role,
+        profile=profile,
+        answer=without_b,
+    )
+    assert [c.alias for c in second.candidates] == ["route-on-a"]
+    assert [d.model_id for d in second.dropped] == ["route-on-b"]
+
+    # And back again. Nothing remembers the drop.
+    third = candidates_for_named_models(
+        model_ids=["route-on-b", "route-on-a"],
+        role=role,
+        profile=profile,
+        answer=_two_allowances(),
+    )
+    assert [c.alias for c in third.candidates] == ["route-on-b", "route-on-a"]
+    assert third.dropped == ()
+
+
+def test_an_all_gone_chain_still_names_every_member_it_dropped() -> None:
+    """A caller that named three models and lost all three learns which."""
+    with pytest.raises(NoRoute) as caught:
+        candidates_for_named_models(
+            model_ids=["gone-one", "gone-two"],
+            role=_role_with(("free",)),
+            profile=Profile(name="lane-proxy", path=Path("/tmp/x")),
+            answer=_two_allowances(),
+        )
+
+    assert [entry.model_id for entry in caught.value.dropped_models] == [
+        "gone-one",
+        "gone-two",
+    ]
+    dropped = caught.value.as_dict()["dropped_models"]
+    assert isinstance(dropped, list) and len(dropped) == 2

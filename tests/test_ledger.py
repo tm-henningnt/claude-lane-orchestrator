@@ -104,7 +104,49 @@ def test_a_finished_run_is_not_marked_abandoned(
     assert ledger.load_ledger()["run-finished"].state == ledger.STATE_FINISHED
 
 
-def test_session_spend_sums_recorded_attempt_costs(
+def test_mark_finished_stamps_the_terminal_state(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    run = _make_run(host, cwd, "run-done")
+    ledger.record_run(run, pid=None)
+    assert ledger.load_ledger()["run-done"].state == ledger.STATE_RUNNING
+
+    ledger.mark_finished(run.run_id)
+
+    assert ledger.load_ledger()["run-done"].state == ledger.STATE_FINISHED
+
+
+def test_mark_finished_keeps_the_cost_and_the_draws(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    run = _make_run(host, cwd, "run-costed")
+    ledger.record_run(run, pid=None)
+    ledger.record_attempt_cost(
+        run.run_id, 1.25, allowance="provider:a", at=host.now()
+    )
+
+    ledger.mark_finished(run.run_id)
+
+    entry = ledger.load_ledger()["run-costed"]
+    assert entry.state == ledger.STATE_FINISHED
+    assert entry.cost_usd == 1.25
+    assert len(entry.draws) == 1
+
+
+def test_mark_finished_on_an_unknown_run_changes_nothing(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    """Advice never raises. A pruned row must not break a finishing walk."""
+    ledger.mark_finished("run-that-was-pruned")
+
+    assert ledger.load_ledger() == {}
+
+
+def test_recorded_cost_total_sums_every_kind_of_draw(
     host: FakeHost, tmp_path: Path
 ) -> None:
     cwd = tmp_path / "repo"
@@ -118,7 +160,182 @@ def test_session_spend_sums_recorded_attempt_costs(
     ledger.record_attempt_cost("run-a", 0.75)
     ledger.record_attempt_cost("run-b", 2.0)
 
-    assert ledger.session_spend() == pytest.approx(4.0)
+    assert ledger.recorded_cost_total() == pytest.approx(4.0)
+
+
+# --- a Billed Draw is not a Reference Burn ---------------------------------
+
+
+def _draw(
+    host: FakeHost,
+    run_id: str,
+    cost: float,
+    *,
+    allowance: str,
+    cost_basis: str,
+    rate_is_list_price: bool,
+) -> None:
+    ledger.record_attempt_cost(
+        run_id,
+        cost,
+        allowance=allowance,
+        at=host.now(),
+        cost_basis=cost_basis,
+        rate_is_list_price=rate_is_list_price,
+    )
+
+
+def test_a_flat_rate_night_is_never_billed(host: FakeHost, tmp_path: Path) -> None:
+    """The reported defect. Measured 2026-08-01: the ledger read $227.10 and
+    passed a $20.00 ceiling on a night that billed nothing."""
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    run = _make_run(host, cwd, "run-subscription")
+    _write_meta(run, pid=None)
+    ledger.record_run(run, pid=None)
+    for _ in range(10):
+        _draw(
+            host,
+            run.run_id,
+            22.71,
+            allowance="credential:A_SEAT",
+            cost_basis="flat_rate",
+            rate_is_list_price=True,
+        )
+
+    report = ledger.spend_report()
+
+    assert report["billed_usd"] == pytest.approx(0.0)
+    assert report["reference_burn_usd"] == pytest.approx(227.10)
+    advice = ledger.build_advice(host, soft_ceiling_session_usd=20.0)
+    assert not any("passes the soft ceiling of $" in line for line in advice)
+
+
+def test_a_metered_draw_is_billed_and_meets_the_ceiling(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    run = _make_run(host, cwd, "run-metered")
+    _write_meta(run, pid=None)
+    ledger.record_run(run, pid=None)
+    _draw(
+        host,
+        run.run_id,
+        25.0,
+        allowance="credential:B_KEY",
+        cost_basis="metered",
+        rate_is_list_price=False,
+    )
+
+    report = ledger.spend_report()
+
+    assert report["billed_usd"] == pytest.approx(25.0)
+    advice = ledger.build_advice(host, soft_ceiling_session_usd=20.0)
+    assert any("passes the soft ceiling of $20.00" in line for line in advice)
+
+
+def test_a_burn_figure_is_never_added_to_a_billed_figure(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    """The invariant. Two different claims, never one sum."""
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    run = _make_run(host, cwd, "run-mixed")
+    ledger.record_run(run, pid=None)
+    _draw(
+        host, run.run_id, 3.0,
+        allowance="credential:B_KEY", cost_basis="metered",
+        rate_is_list_price=False,
+    )
+    _draw(
+        host, run.run_id, 100.0,
+        allowance="credential:A_SEAT", cost_basis="flat_rate",
+        rate_is_list_price=True,
+    )
+
+    report = ledger.spend_report()
+
+    assert report["billed_usd"] == pytest.approx(3.0)
+    assert report["reference_burn_usd"] == pytest.approx(100.0)
+    assert report["billed_usd"] != pytest.approx(103.0)
+
+
+def test_the_burn_is_reported_per_allowance_and_per_cost_basis(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    run = _make_run(host, cwd, "run-split")
+    ledger.record_run(run, pid=None)
+    _draw(
+        host, run.run_id, 10.0,
+        allowance="credential:A_SEAT", cost_basis="flat_rate",
+        rate_is_list_price=True,
+    )
+    _draw(
+        host, run.run_id, 5.0,
+        allowance="credential:C_SEAT", cost_basis="flat_rate",
+        rate_is_list_price=True,
+    )
+    _draw(
+        host, run.run_id, 1.0,
+        allowance="provider:free-host", cost_basis="free",
+        rate_is_list_price=True,
+    )
+
+    report = ledger.spend_report()
+
+    assert report["reference_burn_by_allowance"] == {
+        "credential:A_SEAT": pytest.approx(10.0),
+        "credential:C_SEAT": pytest.approx(5.0),
+        "provider:free-host": pytest.approx(1.0),
+    }
+    assert report["reference_burn_by_cost_basis"] == {
+        "flat_rate": pytest.approx(15.0),
+        "free": pytest.approx(1.0),
+    }
+
+
+def test_a_draw_from_an_older_build_reads_unclassified(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    """A row written before this change states neither field.
+
+    It is not billed and it is not burn: nothing recorded which it was. Say so
+    rather than guessing, and keep it out of the ceiling, which exists to bound
+    what is spent next.
+    """
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    run = _make_run(host, cwd, "run-legacy")
+    ledger.record_run(run, pid=None)
+    ledger.record_attempt_cost(
+        run.run_id, 9.0, allowance="credential:A_SEAT", at=host.now()
+    )
+
+    report = ledger.spend_report()
+
+    assert report["billed_usd"] == pytest.approx(0.0)
+    assert report["reference_burn_usd"] == pytest.approx(0.0)
+    assert report["unclassified_usd"] == pytest.approx(9.0)
+
+
+def test_a_route_stating_no_rate_counts_as_billed(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    """An unstated cost is treated as spend, at the moment it is recorded."""
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    run = _make_run(host, cwd, "run-unstated")
+    ledger.record_run(run, pid=None)
+    _draw(
+        host, run.run_id, 4.0,
+        allowance="provider:mystery", cost_basis="unknown",
+        rate_is_list_price=False,
+    )
+
+    assert ledger.spend_report()["billed_usd"] == pytest.approx(4.0)
 
 
 def test_an_exceeded_soft_ceiling_advises_and_still_permits(
@@ -168,8 +385,8 @@ def test_an_empty_ledger_gives_sensible_advice_without_raising(
     advice = ledger.build_advice(host, dispatch_cost_usd=3.0)
 
     assert any("0 Lane(s) in flight" in line for line in advice)
-    assert any("session spend so far: $0.00" in line for line in advice)
-    assert ledger.session_spend() == 0.0
+    assert any("session billed so far: $0.00" in line for line in advice)
+    assert ledger.recorded_cost_total() == 0.0
     assert ledger.recent_median_cost() is None
     assert ledger.lanes_in_flight(host) == 0
     assert ledger.mark_abandoned(host) == []
@@ -222,7 +439,7 @@ def test_concurrent_writers_lose_no_entries(
 
     entries = ledger.load_ledger()
     assert len(entries) == writers, "an unlocked update lost a row"
-    assert ledger.session_spend() == pytest.approx(0.25 * writers)
+    assert ledger.recorded_cost_total() == pytest.approx(0.25 * writers)
 
 
 def test_the_ledger_is_replaced_atomically(
@@ -337,3 +554,43 @@ def test_recording_cost_with_no_allowance_records_no_draw(
     entry = ledger.load_ledger()[run.run_id]
     assert entry.draws == ()
     assert entry.cost_usd == pytest.approx(0.50)
+
+
+def test_a_legacy_row_with_no_draw_costs_reads_unclassified(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    """Regression. A draw written before this change carries no cost of its
+    own, so summing draws alone lost the money entirely. ADR 0013 promises
+    such a row reads as unknown, never as zero."""
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    run = _make_run(host, cwd, "run-legacy-shape")
+    ledger.record_run(run, pid=None)
+    # The shape an older build wrote: cost on the entry, a draw with neither
+    # its own cost nor a rate.
+    path = ledger.ledger_path()
+    body = json.loads(path.read_text(encoding="utf-8"))
+    body["run-legacy-shape"]["cost_usd"] = 12.0
+    body["run-legacy-shape"]["draws"] = [
+        {"allowance": "credential:A_SEAT", "at": host.now()}
+    ]
+    path.write_text(json.dumps(body), encoding="utf-8")
+
+    report = ledger.spend_report()
+
+    assert report["unclassified_usd"] == pytest.approx(12.0)
+    assert report["billed_usd"] == pytest.approx(0.0)
+    assert report["reference_burn_usd"] == pytest.approx(0.0)
+
+
+def test_a_cost_recorded_with_no_allowance_reads_unclassified(
+    host: FakeHost, tmp_path: Path
+) -> None:
+    """`record_attempt_cost` without an Allowance makes no draw at all."""
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    run = _make_run(host, cwd, "run-no-allowance")
+    ledger.record_run(run, pid=None)
+    ledger.record_attempt_cost(run.run_id, 3.0)
+
+    assert ledger.spend_report()["unclassified_usd"] == pytest.approx(3.0)

@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from lane import output
-from lane.artifact import AcceptRecord, ArtifactSummary
+from lane.artifact import AcceptRecord, ArtifactSummary, EMPTY_SUMMARY
 from lane.report import list_runs, report_run
 from lane.runs import META_FILE, RESULT_FILE, Run, runs_root
 from tests.conftest import FakeHost
@@ -617,3 +617,46 @@ def test_every_attempt_reports_the_cost_basis_it_spent_on() -> None:
     body = output.attempt_to_dict(record)
     assert "cost_basis" in body
     assert body["cost_basis"] == record.cost_basis
+
+
+# --- the chain keys are never absent ----------------------------------------
+
+
+def _run() -> Run:
+    """A Run with no directory on disk. These builders touch no filesystem."""
+    return Run(
+        run_id="20260801T120000000000-aaaaaa",
+        directory=Path("/tmp/lane-run"),
+        role="implementer",
+        cwd=Path("/tmp/work"),
+        profile="proxy",
+        created=1_800_000_000.0,
+    )
+
+
+def test_every_document_shape_carries_the_chain_keys() -> None:
+    """A key that appears only on the interesting day is a key nobody writes a
+    reader for. Issues 04 and 05 both require these to be always present."""
+    run = _run()
+    shapes = [
+        output.build_result(run, [], EMPTY_SUMMARY, None, 0, []),
+        output.build_partial_result(run, [], [], running=True),
+        output.build_no_route_result(run, [], {"filter": "cost_basis"}, []),
+    ]
+
+    for document in shapes:
+        assert document["chain_dropped"] == []
+        assert document["chain_unreachable"] == 0
+
+
+def test_a_stated_chain_reaches_every_builder() -> None:
+    run = _run()
+    chain = {
+        "chain_dropped": [{"model": "gone", "filter": "model_not_offered"}],
+        "chain_unreachable": 2,
+    }
+
+    document = output.build_result(run, [], EMPTY_SUMMARY, None, 0, [], chain=chain)
+
+    assert document["chain_unreachable"] == 2
+    assert document["chain_dropped"][0]["model"] == "gone"

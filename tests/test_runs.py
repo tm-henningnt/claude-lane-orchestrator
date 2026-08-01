@@ -195,6 +195,72 @@ def test_an_alive_recorded_pid_keeps_a_run_in_flight(
         _create(host, repo)
 
 
+def test_a_driver_pid_keeps_a_run_in_flight_past_the_grace_period(
+    host: FakeHost, repo: Path
+) -> None:
+    """Regression. A `--wait` Dispatch recorded no pid at all.
+
+    So after 120 seconds a healthy foreground Run read `abandoned`, and the
+    concurrency guard stopped seeing it. Measured 2026-08-01: 4 Runs in the
+    store carry `pid: null` with no result.
+    """
+    _stub_clean_repo(host)
+    run = _create(host, repo)
+    runs.record_driver_pid(run, 4321)
+    host.alive_pids.add(4321)
+
+    host.clock += runs.NO_PID_GRACE_SECONDS + 10
+
+    assert runs.is_in_flight(run.directory, host) is True
+    with pytest.raises(runs.ConcurrentRunError, match="--allow-shared-cwd"):
+        _create(host, repo)
+
+
+def test_a_driver_pid_is_written_under_both_keys(
+    host: FakeHost, repo: Path
+) -> None:
+    """A Run directory written by this build still reads on an older one."""
+    _stub_clean_repo(host)
+    run = _create(host, repo)
+
+    runs.record_driver_pid(run, 4321)
+
+    meta = json.loads(run.meta_path.read_text(encoding="utf-8"))
+    assert meta["driver_pid"] == 4321
+    assert meta["pid"] == 4321
+
+
+def test_a_run_from_an_older_build_still_reads_its_pid(
+    host: FakeHost, repo: Path
+) -> None:
+    """`driver_pid` is absent on a Run written before this change."""
+    _stub_clean_repo(host)
+    run = _create(host, repo)
+    meta = json.loads(run.meta_path.read_text(encoding="utf-8"))
+    meta["pid"] = 4321
+    meta.pop("driver_pid", None)
+    run.meta_path.write_text(json.dumps(meta), encoding="utf-8")
+    host.alive_pids.add(4321)
+    host.clock += runs.NO_PID_GRACE_SECONDS + 10
+
+    assert runs.is_in_flight(run.directory, host) is True
+
+
+def test_a_worker_pid_is_recorded_and_cleared(
+    host: FakeHost, repo: Path
+) -> None:
+    """The worker's own pid was never recorded, so `is the worker alive` had
+    no answer even in principle."""
+    _stub_clean_repo(host)
+    run = _create(host, repo)
+
+    runs.record_worker_pid(run, 5555)
+    assert runs.read_meta_pids(run.directory)["worker_pid"] == 5555
+
+    runs.record_worker_pid(run, None)
+    assert runs.read_meta_pids(run.directory)["worker_pid"] is None
+
+
 def test_latest_by_cwd_symlink_points_at_the_newest_run(
     host: FakeHost, repo: Path, state_home: Path
 ) -> None:
@@ -298,3 +364,28 @@ def test_a_run_without_a_pid_stops_blocking_after_the_grace_period(
 
     host.clock += runs.NO_PID_GRACE_SECONDS + 10
     assert runs.is_in_flight(run.directory, host) is False
+
+
+def test_lane_list_reports_a_live_wait_run_as_running(
+    host: FakeHost, repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The whole point of recording a Driver pid on the foreground path.
+
+    Before this, `lane list` called a healthy `--wait` Dispatch `abandoned`
+    once the grace period passed.
+    """
+    import argparse
+
+    from lane.report import list_runs
+
+    _stub_clean_repo(host)
+    run = _create(host, repo)
+    runs.record_driver_pid(run, 4321)
+    host.alive_pids.add(4321)
+    host.clock += runs.NO_PID_GRACE_SECONDS + 10
+
+    list_runs(argparse.Namespace(cwd=None, limit=20, format="json"), host)
+
+    document = json.loads(capsys.readouterr().out)
+    rows = {entry["run_id"]: entry["status"] for entry in document["runs"]}
+    assert rows[run.run_id] == "running"

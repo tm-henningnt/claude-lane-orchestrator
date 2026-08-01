@@ -29,6 +29,23 @@ from lane.runs import Run
 # `paths`; the document keeps only enough to act on at a glance.
 ACCEPT_TAIL_CAP = 400
 
+# Keys every Run document carries, whatever path produced it. A key that
+# appears only on the interesting day is a key nobody writes a reader for, so
+# each of these is always present and empty rather than absent. See the
+# acceptance criteria in issues 04 and 05.
+CHAIN_DEFAULTS: dict[str, Any] = {"chain_dropped": [], "chain_unreachable": 0}
+
+
+def _with_chain(
+    document: dict[str, Any], chain: dict[str, Any] | None
+) -> dict[str, Any]:
+    """Fill the chain keys, from the walk where it has them and empty where not."""
+    document.update(CHAIN_DEFAULTS)
+    if chain:
+        document.update(chain)
+    return document
+
+
 # A Cold Result is not a fault of the Route, so it never advances the
 # failover order. See CONTEXT.md, the Cold Result entry. A Dispatch that
 # still succeeded needs no further Route either.
@@ -152,15 +169,31 @@ def accept_to_dict(accept: AcceptRecord | None) -> dict[str, Any] | None:
 
 
 def paths_for(run: Run, attempts: Sequence[AttemptRecord]) -> dict[str, Any]:
-    """Where the bulk content behind this document lives on disk."""
-    return {
+    """Where the bulk content behind this document lives on disk.
+
+    `attempt_events` names each Attempt's event stream, one JSON object per
+    line. `supervisor_log` and `supervisor_err` are named only when they
+    exist, which is when the Dispatch was detached. A caller chasing a Run
+    that produced nothing had no pointer to the Driver's own log before.
+    """
+    supervisor_log = run.directory / "supervisor.log"
+    supervisor_err = run.directory / "supervisor.err"
+    paths: dict[str, Any] = {
         "dir": str(run.directory),
         "briefing": str(run.briefing_path),
         "diff": str(run.artifact_path),
         "accept": str(run.accept_path),
         "result": str(run.result_path),
         "attempt_logs": {str(a.n): str(run.attempt_log_path(a.n)) for a in attempts},
+        "attempt_events": {
+            str(a.n): str(run.attempt_events_path(a.n)) for a in attempts
+        },
     }
+    if supervisor_log.exists():
+        paths["supervisor_log"] = str(supervisor_log)
+    if supervisor_err.exists():
+        paths["supervisor_err"] = str(supervisor_err)
+    return paths
 
 
 def build_result(
@@ -170,25 +203,35 @@ def build_result(
     accept: AcceptRecord | None,
     routes_untried: int,
     advice: Sequence[str],
+    spend: dict[str, Any] | None = None,
+    chain: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the finished result document for a Dispatch that ran to a stop.
 
     Match the shape in `spec.md`, section "Output contract": `run_id`,
     `role`, `status`, `verified`, `attempts`, `artifact`, `accept`,
     `routes_untried`, `advice`, `paths`.
+
+    `spend` carries the Billed Draw and the Reference Burn as separate
+    figures. It is a named field rather than a line of advice, because a
+    caller must be able to gate on what it spent without parsing English.
     """
-    return {
-        "run_id": run.run_id,
-        "role": run.role,
-        "status": derive_status(attempts, accept),
-        "verified": is_verified(accept),
-        "attempts": [attempt_to_dict(a) for a in attempts],
-        "artifact": artifact_to_dict(artifact),
-        "accept": accept_to_dict(accept),
-        "routes_untried": routes_untried,
-        "advice": list(advice),
-        "paths": paths_for(run, attempts),
-    }
+    return _with_chain(
+        {
+            "run_id": run.run_id,
+            "role": run.role,
+            "status": derive_status(attempts, accept),
+            "verified": is_verified(accept),
+            "attempts": [attempt_to_dict(a) for a in attempts],
+            "artifact": artifact_to_dict(artifact),
+            "accept": accept_to_dict(accept),
+            "routes_untried": routes_untried,
+            "advice": list(advice),
+            "spend": dict(spend) if spend is not None else None,
+            "paths": paths_for(run, attempts),
+        },
+        chain,
+    )
 
 
 def build_partial_result(
@@ -197,6 +240,8 @@ def build_partial_result(
     advice: Sequence[str],
     *,
     running: bool,
+    spend: dict[str, Any] | None = None,
+    chain: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a document for a Run with no `result.json` yet.
 
@@ -206,18 +251,22 @@ def build_partial_result(
     while the Lane's pid is alive, and "abandoned" once it is gone with
     no result recorded.
     """
-    return {
-        "run_id": run.run_id,
-        "role": run.role,
-        "status": "running" if running else "abandoned",
-        "verified": False,
-        "attempts": [attempt_to_dict(a) for a in attempts],
-        "artifact": artifact_to_dict(EMPTY_SUMMARY),
-        "accept": None,
-        "routes_untried": None,
-        "advice": list(advice),
-        "paths": paths_for(run, attempts),
-    }
+    return _with_chain(
+        {
+            "run_id": run.run_id,
+            "role": run.role,
+            "status": "running" if running else "abandoned",
+            "verified": False,
+            "attempts": [attempt_to_dict(a) for a in attempts],
+            "artifact": artifact_to_dict(EMPTY_SUMMARY),
+            "accept": None,
+            "routes_untried": None,
+            "advice": list(advice),
+            "spend": dict(spend) if spend is not None else None,
+            "paths": paths_for(run, attempts),
+        },
+        chain,
+    )
 
 
 def build_no_route_result(
@@ -225,6 +274,8 @@ def build_no_route_result(
     attempts: Sequence[AttemptRecord],
     no_route: dict[str, Any],
     advice: Sequence[str],
+    spend: dict[str, Any] | None = None,
+    chain: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the document for a Dispatch that found no Route.
 
@@ -232,19 +283,23 @@ def build_no_route_result(
     `no_route` block names the filter that emptied the list and carries the
     withdrawal facts, so a caller can also invalidate its other queued work.
     """
-    return {
-        "run_id": run.run_id,
-        "role": run.role,
-        "status": "no_route",
-        "verified": False,
-        "attempts": [attempt_to_dict(a) for a in attempts],
-        "artifact": artifact_to_dict(EMPTY_SUMMARY),
-        "accept": None,
-        "routes_untried": 0,
-        "no_route": no_route,
-        "advice": list(advice),
-        "paths": paths_for(run, attempts),
-    }
+    return _with_chain(
+        {
+            "run_id": run.run_id,
+            "role": run.role,
+            "status": "no_route",
+            "verified": False,
+            "attempts": [attempt_to_dict(a) for a in attempts],
+            "artifact": artifact_to_dict(EMPTY_SUMMARY),
+            "accept": None,
+            "routes_untried": 0,
+            "no_route": no_route,
+            "advice": list(advice),
+            "spend": dict(spend) if spend is not None else None,
+            "paths": paths_for(run, attempts),
+        },
+        chain,
+    )
 
 
 def write_result(run: Run, document: dict[str, Any]) -> None:

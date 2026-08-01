@@ -8,14 +8,15 @@ ticket 05 owns the renderer, not the walk that produces its input.
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import pytest
 
 from lane.report import render
 
 
-def _dry_run_document(**overrides: object) -> dict[str, object]:
-    document: dict[str, object] = {
+def _dry_run_document(**overrides: Any) -> dict[str, Any]:
+    document: dict[str, Any] = {
         "status": "dry_run",
         "role": "bulk",
         "profile": "proxy",
@@ -236,3 +237,85 @@ def test_a_failover_candidates_draw_note_renders_verbatim() -> None:
     document["failover"][0]["scale_note"] = None
     text = render(document, "text")
     assert _LONG_DRAW_NOTE in text
+
+
+# --- the Progress Record, stated and never judged ---------------------------
+
+
+def _run_document(**overrides: Any) -> dict[str, Any]:
+    document: dict[str, Any] = {
+        "run_id": "20260801T120000000000-aaaaaa",
+        "role": "implementer",
+        "status": "running",
+        "verified": False,
+        "attempts": [],
+        "artifact": {"files_changed": 0, "insertions": 0, "deletions": 0},
+        "accept": None,
+        "routes_untried": None,
+        "advice": [],
+        "paths": {"dir": "/tmp/run"},
+        "driver_pid": 4001,
+        "driver_alive": True,
+        "worker_pid": 4002,
+        "worker_alive": True,
+        "progress": {
+            "attempt": 1,
+            "attempt_started_at": 1_800_000_000.0,
+            "turns_so_far": 7,
+            "last_activity_at": 1_800_000_042.0,
+            "last_event_kind": "assistant",
+            "output_tokens_seen": 1234,
+            "worker_pid": 4002,
+        },
+    }
+    document.update(overrides)
+    return document
+
+
+def test_a_run_in_flight_renders_its_progress_for_a_person() -> None:
+    text = render(_run_document(), "text")
+
+    assert "turns_so_far=7" in text
+    assert "last_activity_at=1800000042" in text
+    assert "worker=True" in text
+
+
+def test_the_renderer_states_no_verdict_about_liveness() -> None:
+    """`lane` cannot tell a wedged Lane from a model reading a large diff.
+
+    The first false positive would be its own. See ADR 0009.
+    """
+    text = render(_run_document(), "text").lower()
+
+    for verdict in ("stalled", "stuck", "healthy", "hung", "wedged"):
+        assert verdict not in text
+
+
+def test_an_absent_progress_figure_renders_as_unknown_never_zero() -> None:
+    document = _run_document(
+        progress={
+            "attempt": 1,
+            "attempt_started_at": 1_800_000_000.0,
+            "turns_so_far": None,
+            "last_activity_at": None,
+            "last_event_kind": None,
+            "output_tokens_seen": 0,
+            "worker_pid": None,
+        },
+        worker_alive=None,
+        worker_pid=None,
+    )
+
+    text = render(document, "text")
+
+    assert "turns_so_far=unknown" in text
+    assert "last_activity_at=unknown" in text
+    assert "worker=unknown" in text
+    assert "turns_so_far=0" not in text
+
+
+def test_a_run_with_no_progress_record_renders_without_raising() -> None:
+    text = render(_run_document(progress=None), "text")
+
+    assert "progress:" not in text
+    assert "run 20260801T120000000000-aaaaaa" in text

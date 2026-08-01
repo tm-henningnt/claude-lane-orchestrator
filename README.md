@@ -84,7 +84,11 @@ is automatic.
 **A proxy Lane where you name the model.** Add `--model <alias>`, or
 `--model a,b,c` for a chain in your own failover order. Nothing is scored,
 because you chose. `lane` checks Guidance still offers each Alias, then walks
-the chain. One named model that fails a guard refuses the whole Dispatch.
+the chain. A member Guidance no longer offers is dropped, named in
+`chain_dropped`, and the walk goes on without it. A member the Role forbids
+refuses the whole Dispatch, because routing around a Role invariant would hide
+that your own instruction was refused. See
+`docs/adr/0012-a-chain-drops-a-gone-model-and-refuses-a-barred-one.md`.
 
 **A direct Lane.** A Profile whose `kind` is `direct` reaches one provider
 without the proxy. Guidance has never heard of its models, so `--model` is
@@ -656,6 +660,25 @@ Dispatch a read-only review, and allow a second reader in the same tree:
 lane dispatch --role reviewer --brief - --cwd . --allow-shared-cwd --wait
 ```
 
+Verify the inputs a Briefing names, before the Run exists. Repeat the flag per
+path. A missing path refuses the Dispatch and names every one that is absent:
+
+```
+lane dispatch --role bulk --brief brief.md --cwd . --require inputs/spec.md --require gates/check.py
+```
+
+Ask what a Run in flight is doing:
+
+```
+lane status <run-id>
+```
+
+It reports `turns_so_far`, `last_activity_at`, `last_event_kind`,
+`driver_alive` and `worker_alive`. It states no verdict: `lane` cannot tell a
+wedged Lane from a model reading a large diff, so compare `last_activity_at`
+to a clock yourself. The figures come from the Lane's own event stream, which
+lands in `attempt-NN.jsonl` as it arrives.
+
 Check a Run started earlier, then list recent Runs for this path:
 
 ```
@@ -663,11 +686,22 @@ lane result <run-id>
 lane list --cwd .
 ```
 
+A finished Dispatch carries a `spend` block. Read `billed_usd` for money.
+Every other figure there is a burn rate on an allowance already paid for:
+rank on it, and never add it to `billed_usd`. A subscription night reports
+`billed_usd: 0.00` however large the harness's own cost figure was.
+
+In Model mode against a proxy Profile, the result also carries
+`role_mode_would_choose` and `cheaper_recommendable_routes`. Naming a model
+bypasses the cheapest-first order Guidance publishes, so those two fields state
+what the Role would have picked instead. They change nothing: the Route you
+named is the Route that runs.
+
 ## State of the work
 
 `lane` is implemented. Its tests live under `tests/`; run them with
-`pytest`. The seven ADRs record the decisions and the measurements behind
-the design.
+`pytest`. The ADRs record the decisions and the measurements behind the
+design.
 
 Read in this order:
 

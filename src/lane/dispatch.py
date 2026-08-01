@@ -31,6 +31,7 @@ from lane import (
     guidance,
     ledger,
     output,
+    progress as progress_mod,
     runs,
     selection,
 )
@@ -113,6 +114,9 @@ class DispatchOptions:
     concurrency_caps: tuple[tuple[str, int], ...] | None
     requires_capabilities: tuple[str, ...] | None
     fair_use_allowances: tuple[str, ...] | None
+    # Paths this Dispatch cannot work without, checked before the Run exists.
+    # Recorded so a Run states what it assumed.
+    require: tuple[str, ...] | None
     # A supervisor runs in another process, so it must read the same
     # configuration files this Dispatch read. Without these it silently
     # resolves the Role against the default files.
@@ -154,6 +158,7 @@ class DispatchOptions:
                 if self.fair_use_allowances is not None
                 else None
             ),
+            "require": list(self.require) if self.require is not None else None,
             "roles_path": self.roles_path,
             "profiles_path": self.profiles_path,
         }
@@ -201,6 +206,9 @@ class DispatchOptions:
                 tuple(body["fair_use_allowances"])
                 if body.get("fair_use_allowances") is not None
                 else None
+            ),
+            require=(
+                tuple(body["require"]) if body.get("require") is not None else None
             ),
             roles_path=body.get("roles_path"),
             profiles_path=body.get("profiles_path"),
@@ -276,6 +284,66 @@ def _caps_with_concurrency(
     return tuple(merged.values())
 
 
+# The Attempt cap a Dispatch gets when the caller states none. A chain longer
+# than this raises it, because an unstated cap was never a decision to cap.
+DEFAULT_MAX_ATTEMPTS = 3
+
+
+def resolve_max_attempts(
+    stated: int | None, models: Sequence[str] | None
+) -> int:
+    """Decide the Attempt cap, and never override one the caller chose.
+
+    An unstated cap is not a decision. So it covers the whole chain: a caller
+    that named three models and said nothing about Attempts meant to try three.
+
+    A stated cap is a spend decision, and ADR 0006 forbids raising one. A chain
+    longer than it has members the walk can never reach, and the Dispatch
+    reports that as `chain_unreachable` rather than quietly spending more.
+    """
+    if stated is not None:
+        return stated
+    if models:
+        return max(DEFAULT_MAX_ATTEMPTS, len(models))
+    return DEFAULT_MAX_ATTEMPTS
+
+
+def unreachable_chain_members(chain_length: int, max_attempts: int) -> int:
+    """How many members of a chain the Attempt cap puts out of reach."""
+    return max(0, chain_length - max_attempts)
+
+
+def check_required_inputs(cwd: Path, required: Sequence[str] | None) -> None:
+    """Refuse a Dispatch whose sandbox is missing an input it was promised.
+
+    A Briefing names its files and never carries them, so a Lane in a sandbox
+    that holds none of them reads nothing, works from its own guesses and
+    reports success. Checking here costs nothing and catches it before a Run
+    exists.
+
+    Name every missing path in one message. A caller that fixes one path at a
+    time is a caller that runs the check four times.
+
+    This checks presence, never content. An empty file passes: judging what is
+    in a file is the acceptance command's job.
+    """
+    if not required:
+        return
+    missing = [
+        raw
+        for raw in required
+        if not (Path(raw) if Path(raw).is_absolute() else cwd / raw).exists()
+    ]
+    if missing:
+        raise config.ConfigError(
+            "required input missing under "
+            f"{cwd}: {', '.join(missing)}."
+            " A Briefing names its files and never carries them, so a Lane"
+            " here would work from its own guesses. Stage the files, or drop"
+            " the --require that no longer applies."
+        )
+
+
 def _compaction_of(candidate: selection.Candidate) -> str:
     """Whether this Candidate runs with compaction. One reader, one answer."""
     return "off" if candidate.env else "on"
@@ -337,6 +405,18 @@ def _write_attempt_record(
     )
 
 
+def _finish(run: runs.Run, document: dict[str, Any]) -> dict[str, Any]:
+    """Write the result and stamp the ledger, in one place.
+
+    Every path that ends a walk goes through here. Two call sites that each
+    remember to stamp the ledger is how the state came to be wrong on 35 rows:
+    the success path never stamped at all.
+    """
+    output.write_result(run, document)
+    ledger.mark_finished(run.run_id)
+    return document
+
+
 def execute_walk(
     host: Host,
     run: runs.Run,
@@ -354,6 +434,13 @@ def execute_walk(
     summary = artifact.EMPTY_SUMMARY
     accept_record: artifact.AcceptRecord | None = None
     candidates: list[selection.Candidate] = []
+    # Named chain members the world took away, in the most recent Selection.
+    # Selection runs per Attempt, so a member Gone at Attempt 1 and back at
+    # Attempt 2 leaves this list.
+    chain_dropped: list[dict[str, str]] = []
+    # What Role mode would have chosen, from the most recent Selection. Empty
+    # in Role mode and on a direct Profile.
+    comparison: dict[str, Any] = {}
 
     while True:
         number += 1
@@ -370,7 +457,7 @@ def execute_walk(
                         host, role.axis, prefer=role.prefer
                     )
                 )
-                candidates = selection.candidates_for_named_models(
+                chain = selection.candidates_for_named_models(
                     model_ids=options.models,
                     role=role,
                     profile=profile,
@@ -378,7 +465,16 @@ def execute_walk(
                     max_context=options.max_context,
                     allowance=options.allowance,
                 )
+                candidates = chain.candidates
+                chain_dropped = [d.as_dict() for d in chain.dropped]
                 candidate = selection.candidate_at(candidates, index)
+                comparison = role_mode_comparison(
+                    candidate,
+                    role,
+                    answer,
+                    host=host,
+                    allowance=options.allowance,
+                )
             else:
                 if profile.is_direct:
                     raise selection.NoRoute(
@@ -392,14 +488,33 @@ def execute_walk(
                 )
                 candidate = selection.candidate_at(candidates, index)
         except selection.NoRoute as exc:
+            # An all-Gone chain refuses after dropping every member, so the
+            # drops live on the refusal rather than in the local list.
+            if exc.dropped_models:
+                chain_dropped = [d.as_dict() for d in exc.dropped_models]
             # Nothing is broken. The world has no capacity this Role accepts.
             # Report it with the facts a caller needs to replan its other
             # queued work, and write a result so the Run is complete.
-            document = output.build_no_route_result(
-                run, attempts, exc.as_dict(), ledger.build_advice(host)
+            return _finish(
+                run,
+                output.build_no_route_result(
+                    run,
+                    attempts,
+                    exc.as_dict(),
+                    ledger.build_advice(host),
+                    spend=ledger.spend_report(),
+                    chain={"chain_dropped": chain_dropped, "chain_unreachable": 0},
+                ),
             )
-            output.write_result(run, document)
-            return document
+
+        # The Progress Record. A Run in flight states its turn count and the
+        # time of its last event through this; it rules on neither. See ADR
+        # 0011 and the Progress Record entry in CONTEXT.md.
+        writer = progress_mod.ProgressWriter(run, host, number)
+
+        def _record_worker(pid: int, run: runs.Run = run) -> None:
+            runs.record_worker_pid(run, pid)
+            writer.on_start(pid)
 
         launch, captured = launch_and_wait(
             host,
@@ -411,7 +526,13 @@ def execute_walk(
             briefing=briefing,
             accept_cmd=options.accept,
             timeout=options.lane_timeout,
+            on_event=writer.on_event,
+            on_start=_record_worker,
         )
+        # The Attempt is over, so the Record states nothing and the worker pid
+        # names a process that has gone.
+        writer.finish()
+        runs.record_worker_pid(run, None)
         if launch.dropped_lone_override:
             advice_extra.append(
                 "a Profile set the context override with no partner;"
@@ -433,6 +554,12 @@ def execute_walk(
             outcome.cost_usd or 0.0,
             allowance=candidate.route.allowance,
             at=host.now(),
+            cost_basis=candidate.route.cost_basis,
+            # Collapsed to a bool here on purpose. A Route stating no rate is
+            # treated as spend at the moment it is recorded, so a `None` in a
+            # stored draw means only that an older build wrote it. See ADR
+            # 0013.
+            rate_is_list_price=bool(candidate.route.rate_is_list_price),
         )
 
         if artifact.cold_result_warning(
@@ -501,6 +628,7 @@ def execute_walk(
     ledger.mark_abandoned(host)
     spent = sum(record.outcome.cost_usd or 0.0 for record in attempts)
     advice = ledger.build_advice(host, dispatch_cost_usd=spent) + advice_extra
+    unreachable = unreachable_chain_members(len(candidates), options.max_attempts)
     document = output.build_result(
         run,
         attempts,
@@ -508,9 +636,22 @@ def execute_walk(
         accept_record,
         failover.routes_untried(candidates, number),
         advice,
+        spend=ledger.spend_report(),
+        chain={
+            "chain_dropped": chain_dropped,
+            "chain_unreachable": unreachable,
+        },
     )
-    output.write_result(run, document)
-    return document
+    document.update(comparison)
+    if unreachable:
+        # The field is the contract; this line is a courtesy. The downstream
+        # retrospective concluded that prose decays under long context, so
+        # nothing gates on this sentence.
+        document["advice"].append(
+            f"{unreachable} model(s) in this chain were unreachable under"
+            f" --max-attempts {options.max_attempts}"
+        )
+    return _finish(run, document)
 
 
 def dry_run(
@@ -566,6 +707,14 @@ def dry_run(
         "allowance_state_from": "litellm-maintainer entitlements --json",
         "headroom_advisory": HEADROOM_ADVISORY,
         "notes_advisory": NOTES_ADVISORY,
+        # Always present, empty when nothing was dropped. A key that appears
+        # only on the bad day is a key nobody writes a reader for.
+        "chain_dropped": [],
+        "chain_unreachable": 0,
+        "max_attempts": options.max_attempts,
+        # The inputs this Dispatch was told it cannot work without, already
+        # checked against --cwd by the time a dry run reaches here.
+        "required_inputs": list(options.require or ()),
     }
     try:
         if options.models is not None:
@@ -577,13 +726,27 @@ def dry_run(
                 if profile.is_direct
                 else guidance.fetch_guidance(host, role.axis, prefer=role.prefer)
             )
-            candidates = selection.candidates_for_named_models(
+            chain = selection.candidates_for_named_models(
                 model_ids=options.models,
                 role=role,
                 profile=profile,
                 answer=answer,
                 max_context=options.max_context,
                 allowance=options.allowance,
+            )
+            candidates = chain.candidates
+            document["chain_dropped"] = [d.as_dict() for d in chain.dropped]
+            document["chain_unreachable"] = unreachable_chain_members(
+                len(candidates), options.max_attempts
+            )
+            document.update(
+                role_mode_comparison(
+                    candidates[0],
+                    role,
+                    answer,
+                    host=host,
+                    allowance=options.allowance,
+                )
             )
             document["mode"] = "model"
         else:
@@ -626,6 +789,74 @@ def dry_run(
         # the whole failover order.
         document["failover_not_shown"] = hidden
     return document
+
+
+def role_mode_comparison(
+    named: selection.Candidate,
+    role: Role,
+    answer: guidance.GuidanceAnswer | None,
+    *,
+    host: Host | None = None,
+    allowance: str | None = None,
+) -> dict[str, Any]:
+    """State what Role mode would have chosen, beside what the caller named.
+
+    Model mode does no scoring, by design, so nothing in the output ever
+    mentioned the Routes sitting under the named one. Measured 2026-08-01 over
+    111 Dispatches: 103 used Model mode and 8 named a Role, and 83.3% of turns
+    ran on two paid seats.
+
+    This decides nothing. It re-sorts nothing, refuses nothing and changes no
+    Alias. ADR 0006 and ADR 0007 both hold: the caller named the model and the
+    caller keeps it. This only stops the alternative being invisible.
+
+    Returns an empty dict on a direct Profile, where Guidance scores nothing.
+
+    Warning: a rate flagged `rate_is_list_price` is a burn rate, so it is only
+    ever compared against another rate carrying the same flag. Comparing a burn
+    to a bill would rank two different things. See ADR 0013.
+    """
+    if answer is None:
+        return {}
+    try:
+        alternatives = selection.select_candidates(
+            answer, role, host=host, allowance=allowance
+        )
+    except selection.NoRoute:
+        # The Role admits nothing. That is a fact about the Role, not about the
+        # named model, and it is not this function's business to report it.
+        return {}
+
+    named_rate = named.route.output_usd_per_1m_tokens
+    named_is_burn = named.route.rate_is_list_price
+    cheaper = [
+        candidate
+        for candidate in alternatives
+        if candidate.alias != named.alias
+        and candidate.route.output_usd_per_1m_tokens is not None
+        and named_rate is not None
+        and candidate.route.rate_is_list_price == named_is_burn
+        and candidate.route.output_usd_per_1m_tokens < named_rate
+    ]
+    best = alternatives[0]
+    return {
+        "role_mode_would_choose": {
+            "alias": best.alias,
+            "allowance": best.route.allowance,
+            "cost_basis": best.route.cost_basis,
+            "score": best.route.score,
+            "output_usd_per_1m_tokens": best.route.output_usd_per_1m_tokens,
+            "rate_is_list_price": best.route.rate_is_list_price,
+        },
+        "cheaper_recommendable_routes": len(cheaper),
+        "comparison_advisory": (
+            "Model mode bypasses the cheapest-first order Guidance publishes."
+            " These two fields state what the Role would have picked instead."
+            " Nothing here changed the Route this Dispatch used. A rate is"
+            " compared only against another rate of the same kind, because a"
+            " burn rate is not a bill."
+        ),
+    }
 
 
 def _brief_candidate(candidate: selection.Candidate) -> dict[str, Any]:
@@ -707,17 +938,20 @@ def _allowance_rollup(
         readings = [
             c.route.headroom for c in members if c.route.headroom is not None
         ]
+        # Narrow to a number before sorting or comparing. A Reading is an
+        # opaque mapping, so a sub-key can hold anything, and a comparison
+        # against a value that is not a number would raise inside a Dispatch.
         used_percents = sorted(
             {
-                reading.get("used_percent")
+                float(value)
                 for reading in readings
-                if reading.get("used_percent") is not None
+                if isinstance(value := reading.get("used_percent"), (int, float))
             }
         )
         ages = [
-            reading.get("age_seconds")
+            float(value)
             for reading in readings
-            if reading.get("age_seconds") is not None
+            if isinstance(value := reading.get("age_seconds"), (int, float))
         ]
         rollup.append(
             {
@@ -757,7 +991,7 @@ def run_dispatch(args: argparse.Namespace, host: Host, role: Role) -> int:
     options = DispatchOptions(
         accept=args.accept,
         permission_mode=args.permission_mode,
-        max_attempts=args.max_attempts,
+        max_attempts=resolve_max_attempts(args.max_attempts, _parse_list(args.model)),
         accept_timeout=args.accept_timeout,
         lane_timeout=args.lane_timeout,
         axis=args.axis,
@@ -772,10 +1006,16 @@ def run_dispatch(args: argparse.Namespace, host: Host, role: Role) -> int:
         concurrency_caps=_parse_concurrency(args.max_concurrency),
         requires_capabilities=_parse_list(args.requires_capability),
         fair_use_allowances=_parse_list(args.allow_fair_use),
+        require=tuple(args.require) if args.require else None,
         roles_path=str(args.roles) if args.roles else None,
         profiles_path=str(args.profiles) if args.profiles else None,
     )
     role = _apply_overrides(role, options)
+
+    # Before anything is written or resolved. A dry run checks this too: a dry
+    # run is what a caller runs before a fan-out, so it is exactly where a
+    # missing input should surface.
+    check_required_inputs(args.cwd, options.require)
 
     if args.dry_run:
         # Resolve and report. No Run directory, no ledger row, no launch. The
@@ -798,15 +1038,25 @@ def run_dispatch(args: argparse.Namespace, host: Host, role: Role) -> int:
     baseline = _load_baseline(run)
 
     if args.wait:
+        # This process is the Driver. Record it, or a working foreground Run
+        # reads as dead once the grace period passes, and the concurrency
+        # guard lets a second Lane into the same tree.
+        driver_pid = os.getpid()
+        runs.record_driver_pid(run, driver_pid)
+        ledger.record_run(run, pid=driver_pid)
         document = execute_walk(
             host, run, role, profile, options, baseline, briefing
         )
     else:
         pid = _spawn_supervisor(host, run)
-        _record_pid(run, pid)
+        runs.record_driver_pid(run, pid)
         ledger.record_run(run, pid=pid)
         document = output.build_partial_result(
-            run, [], ledger.build_advice(host), running=True
+            run,
+            [],
+            ledger.build_advice(host),
+            running=True,
+            spend=ledger.spend_report(),
         )
 
     _emit(document, args.format)
@@ -820,12 +1070,6 @@ def _load_baseline(run: runs.Run) -> runs.Baseline:
         head=body.get("head"),
         dirty=tuple(body.get("dirty") or ()),
     )
-
-
-def _record_pid(run: runs.Run, pid: int) -> None:
-    body = json.loads(run.meta_path.read_text(encoding="utf-8"))
-    body["pid"] = pid
-    run.meta_path.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
 
 
 def _emit(document: dict[str, Any], fmt: str) -> None:
@@ -870,4 +1114,4 @@ def _write_failure(run: runs.Run, exc: Exception) -> None:
     document = output.build_partial_result(run, [], [], running=False)
     document["status"] = "failed"
     document["error"] = f"{type(exc).__name__}: {exc}"
-    output.write_result(run, document)
+    _finish(run, document)

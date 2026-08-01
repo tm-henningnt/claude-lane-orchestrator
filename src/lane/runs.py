@@ -100,6 +100,14 @@ class Run:
         """
         return self.directory / f"attempt-{n:02d}.record.json"
 
+    def attempt_events_path(self, n: int) -> Path:
+        """Where one Attempt's event stream lands, one JSON object per line.
+
+        A Run written before ADR 0011 holds `attempt-NN.json` instead: one
+        whole result document. Both are read.
+        """
+        return self.directory / f"attempt-{n:02d}.jsonl"
+
     def attempt_json_path(self, n: int) -> Path:
         return self.directory / f"attempt-{n:02d}.json"
 
@@ -147,21 +155,68 @@ def _read_meta(run_dir: Path) -> dict[str, Any]:
     return loaded
 
 
+def _update_meta(run: Run, changes: dict[str, Any]) -> None:
+    """Merge keys into a Run's `meta.json`, in place."""
+    body = json.loads(run.meta_path.read_text(encoding="utf-8"))
+    body.update(changes)
+    run.meta_path.write_text(
+        json.dumps(body, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+
+
+def record_driver_pid(run: Run, pid: int) -> None:
+    """Record the pid of the process running this Run's Attempt walk.
+
+    A Dispatch that waits is its own Driver. A detached one spawns a second
+    process to be one. Both record here, because `is_in_flight` and the concurrency
+    guard must answer the same way for either. Before this only the detached
+    path recorded, so a working foreground Run read as dead after the grace
+    period and the guard let a second Lane into the same tree.
+
+    `pid` is written too, with the same value, so a Run directory this build
+    writes still reads on an older one.
+    """
+    _update_meta(run, {"driver_pid": pid, "pid": pid})
+
+
+def record_worker_pid(run: Run, pid: int | None) -> None:
+    """Record the pid of the Lane itself, or clear it when the Attempt ends.
+
+    This is not the Driver. A caller asking "is the worker alive" was asking a
+    question nothing could answer, because the Lane's own pid was never kept.
+    """
+    _update_meta(run, {"worker_pid": pid})
+
+
+def read_meta_pids(run_dir: Path) -> dict[str, int | None]:
+    """The Driver and worker pids a Run recorded, either or both `None`."""
+    meta = _read_meta(run_dir)
+    driver = meta.get("driver_pid", meta.get("pid"))
+    worker = meta.get("worker_pid")
+    return {
+        "driver_pid": driver if isinstance(driver, int) else None,
+        "worker_pid": worker if isinstance(worker, int) else None,
+    }
+
+
 def is_in_flight(run_dir: Path, host: Host) -> bool:
     """Whether a Run directory names a Dispatch still running.
 
-    A Run that already wrote `result.json` is finished. A Run with a
-    recorded pid is in flight only while that pid is alive.
+    A Run that already wrote `result.json` is finished. A Run with a recorded
+    Driver pid is in flight only while that pid is alive.
 
-    A Run with no recorded pid is in flight only inside a grace period. The
-    gap between creating a Run and spawning its Lane is short. A Run that
+    A Run with no recorded Driver is in flight only inside a grace period. The
+    gap between creating a Run and starting its Driver is short. A Run that
     fails inside that gap would otherwise block its working directory for
     ever, because no pid can ever prove it dead.
+
+    Read `driver_pid`, falling back to `pid` for a Run directory written
+    before the two were distinguished.
     """
     if (run_dir / RESULT_FILE).exists():
         return False
     meta = _read_meta(run_dir)
-    pid = meta.get("pid")
+    pid = meta.get("driver_pid", meta.get("pid"))
     if pid is None:
         created = meta.get("created")
         if not isinstance(created, (int, float)):

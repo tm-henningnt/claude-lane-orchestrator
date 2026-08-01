@@ -19,7 +19,15 @@ from typing import Any
 
 from lane.ledger import build_advice
 from lane.output import load_attempt_records, build_partial_result
-from lane.runs import UnknownRun, is_in_flight, load_run, runs_root
+from lane.progress import read_progress
+from lane.runs import (
+    Run,
+    UnknownRun,
+    is_in_flight,
+    load_run,
+    read_meta_pids,
+    runs_root,
+)
 from lane.host import Host
 
 EXIT_OK = 0
@@ -105,10 +113,43 @@ def _format_run_text(document: dict[str, Any]) -> str:
     else:
         lines.append(f"accept: exit_code={accept['exit_code']}")
     lines.append(f"routes_untried: {document['routes_untried']}")
+    lines.extend(_format_progress(document))
     for note in document["advice"]:
         lines.append(f"advice: {note}")
     lines.append(f"dir: {document['paths']['dir']}")
     return "\n".join(lines)
+
+
+def _format_progress(document: dict[str, Any]) -> list[str]:
+    """Render the Progress Record for a person, with no verdict.
+
+    An absent figure renders as `unknown` and never as `0`, for the same
+    reason a Reading does: absence means unmeasured. No line here says
+    stalled, stuck or healthy. Reading the age against a clock is the
+    caller's job, and `lane` will not pretend to do it.
+    """
+    record = document.get("progress")
+    if not isinstance(record, dict):
+        return []
+    turns = record.get("turns_so_far")
+    last = record.get("last_activity_at")
+    age = document.get("last_activity_age_seconds")
+    lines = [
+        f"progress: attempt={record.get('attempt')}"
+        f" turns_so_far={'unknown' if turns is None else turns}"
+        f" last_activity_at={'unknown' if last is None else last}"
+        f" last_activity_age={_format_age(age)}"
+        f" last_event={record.get('last_event_kind') or 'unknown'}"
+    ]
+    driver_alive = document.get("driver_alive")
+    worker_alive = document.get("worker_alive")
+    lines.append(
+        "alive: driver="
+        + ("unknown" if driver_alive is None else str(driver_alive))
+        + " worker="
+        + ("unknown" if worker_alive is None else str(worker_alive))
+    )
+    return lines
 
 
 def _format_list_text(document: dict[str, Any]) -> str:
@@ -268,8 +309,46 @@ def report_run(args: argparse.Namespace, host: Host) -> int:
     running = is_in_flight(run.directory, host)
     advice = build_advice(host)
     document = build_partial_result(run, attempts, advice, running=running)
+    document.update(_progress_report(run, host))
     _print(document, fmt=args.format)
     return EXIT_OK
+
+
+def _progress_report(run: Run, host: Host) -> dict[str, Any]:
+    """What this Run states about an Attempt still in flight.
+
+    Warning: every figure here is stated and none is judged. There is no
+    `stalled` field and no threshold, because `lane` cannot tell a wedged Lane
+    from a model reading a large diff, and the first false positive would be
+    its own. Compare `last_activity_at` to a clock yourself. This is the rule
+    ADR 0009 set for a Reading.
+
+    Reached only while `result.json` is absent, so a finished Run states its
+    Result and never a Progress Record.
+    """
+    pids = read_meta_pids(run.directory)
+    driver_pid = pids["driver_pid"]
+    worker_pid = pids["worker_pid"]
+    record = read_progress(run)
+    last_activity = None if record is None else record.last_activity_at
+    report: dict[str, Any] = {
+        # The age, computed here where the clock is. A reader comparing an
+        # epoch to its own clock is a reader that can be wrong about the
+        # timezone; the age cannot be.
+        "last_activity_age_seconds": (
+            None if last_activity is None else max(0.0, host.now() - last_activity)
+        ),
+        "driver_pid": driver_pid,
+        "driver_alive": (
+            None if driver_pid is None else host.pid_alive(driver_pid)
+        ),
+        "worker_pid": worker_pid,
+        "worker_alive": (
+            None if worker_pid is None else host.pid_alive(worker_pid)
+        ),
+        "progress": record.as_dict() if record is not None else None,
+    }
+    return report
 
 
 def _list_entry(
