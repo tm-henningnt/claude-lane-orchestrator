@@ -12,10 +12,14 @@ does nothing.
 
 ## How the window became readable
 
-`claude -p --output-format json` reports
-`modelUsage.<alias>.contextWindow`. That field states the budget Claude
-Code applied. So a width claim is now a cheap assertion. It no longer
-needs the behavioural test ADR 0002 describes.
+A Lane's result document reports `modelUsage.<alias>.contextWindow`. That
+field states the budget Claude Code applied. So a width claim is now a
+cheap assertion. It no longer needs the behavioural test ADR 0002
+describes.
+
+The document arrived from `--output-format json` when this was measured.
+Since ADR 0011 a Lane streams, and the same document is the stream's final
+`result` event. The field and the claim are unchanged.
 
 ## What was measured
 

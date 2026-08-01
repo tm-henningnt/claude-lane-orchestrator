@@ -1,4 +1,9 @@
-# An Allowance is the unit of scarcity, and Guidance does not name it yet
+# An Allowance is the unit of scarcity
+
+Status: accepted. The title read "and Guidance does not name it yet" until
+2026-08-01. Guidance now names one on every Route — measured 78 of 78 — so the
+fallback this ADR describes is a path for an older proxy rather than the
+ordinary case. The decision is unchanged.
 
 Cost Basis answers "may I spend?". It does not answer "which of my credentials
 should this draw on?". This record adds the second question, names the key that

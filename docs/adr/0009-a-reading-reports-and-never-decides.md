@@ -186,6 +186,9 @@ the row gate predated the distinction and looked settled.
 
 ### One case still refuses on a Reading, and it is deliberate for now
 
+**Fixed by the third amendment below, 2026-07-30. This section is the record of
+the decision, not the current behaviour. Nothing refuses on a Reading now.**
+
 A row that is not callable states its measured cause, because a fact outranks a
 report. Such a row can hold one Route that no measurement touched: `available`
 is true, `exhausted` is false, and its own reason reads `"headroom"`. The row

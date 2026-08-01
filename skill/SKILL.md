@@ -156,6 +156,25 @@ stdin. `--accept` is optional; without it nothing is verified.
 
 Omit `--wait` to detach. A detached Dispatch returns `status: running` and a
 run id at once, and `lane result <run-id>` returns the finished Result later.
+`lane` starts the Driver either way; there is no second command to run.
+
+### Name the files the sandbox must already hold
+
+A Briefing names its files and never carries them. So a Briefing pointing at a
+file the sandbox does not have produces a Lane that reads nothing, works from
+its own guesses, and reports success.
+
+Pass `--require <path>` for each one, repeatable. It resolves against `--cwd`,
+runs before the Run exists, and names every missing path rather than the first.
+A dry run checks it too, which is where a fan-out should catch it.
+
+```
+lane dispatch --role bulk --brief brief.md --cwd . \
+  --require inputs/spec.md --require gates/check.py
+```
+
+It checks presence, never content. An empty file passes: judging what is in a
+file is the acceptance command's job.
 
 ## Warning: a wide model without the `[1m]` suffix needs a Single-Pass Role
 
@@ -538,6 +557,29 @@ The sibling checks the three in that order, so a fact always outranks a report.
 An Excluded or exhausted Route names its own cause, even where a Headroom also
 reads 100% for the same Route. `lane` performs no such check: it copies the
 field the sibling stated.
+
+#### Never gate on `available`
+
+An Excluded Offering stays in the proxy's configuration and only stops being
+recommended, because every write to that configuration restarts the proxy and
+ends every session in flight. So `available: true` beside
+`recommendable: false` is the ordinary case. Measured 2026-08-01: 6 of 78
+Routes read exactly that, and no Route read `available: false` at all.
+
+`lane` already gates on `recommendable`. This matters for anything you query
+from Guidance yourself: a filter on `available` now selects Routes known to be
+failing.
+
+#### `not_served_at`: when the proxy last denied knowing the Alias
+
+A Route carries a timestamp, or `null`. It states when the running proxy last
+refused this Alias as one it does not serve — the maintainer's configuration
+being stale, not the Offering failing.
+
+There is no matching `served: true`, and there will not be. The proxy states
+"not served" only on a failed call, so nothing measures the positive. Read the
+age the way you read a Reading's age, and decide nothing from it. `null` means
+no such refusal was recorded, never that the Alias is known good.
 
 Two rules follow. A Reading never clears an exhaustion: a Route measured as
 exhausted stays not recommendable however low a later Reading reads. And a

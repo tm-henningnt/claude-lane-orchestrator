@@ -111,10 +111,11 @@ class Route:
 
     # The credential a draw on this Route bills to.
     #
-    # Warning: Guidance does not state this yet, so `allowance` falls back to
-    # `provider_id`. That key names a provider, not a credential, and it
-    # collapses every Route the operator declared into one bucket. Read
-    # `allowance_source` before you treat the key as a credential. See ADR 0008.
+    # Guidance states this on every Route now. Measured 2026-08-01: 78 of 78.
+    # Where an older proxy states none, `allowance` falls back to `provider_id`,
+    # which names a provider and not a credential, and collapses every Route the
+    # operator declared into one bucket. Read `allowance_source` before you
+    # treat the key as a credential. See ADR 0008.
     allowance_id: str | None = None
     # A direct Profile is one credential by definition, so its Profile name is
     # a true allowance key rather than a fallback.

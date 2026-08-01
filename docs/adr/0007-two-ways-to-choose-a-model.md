@@ -46,6 +46,13 @@ the whole Dispatch, naming the model and the guard. A caller that named three
 models and silently received two has lost the fact it most needed, and would
 read a walk over two Routes as a walk over three.
 
+**Superseded in part by ADR 0012, 2026-08-01.** That rule was written against
+silence, and refusing was the wrong remedy for half the cases it caught. A
+member Guidance no longer offers is now dropped, named in `chain_dropped`, and
+the walk continues: a withdrawn model is the event a chain exists for. A member
+a Role forbids still refuses the whole Dispatch, exactly as this paragraph
+says. Read ADR 0012 for the split.
+
 A model named twice is refused too. A repeat is not a second Route, so the walk
 would spend an Attempt retrying one refusal.
 
